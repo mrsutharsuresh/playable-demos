@@ -213,8 +213,32 @@
     progressBar.style.width = `${pct}%`;
   }
 
+  function burst(count = 18) {
+    const playArea = app.querySelector('.play-area');
+    if (!playArea) return;
+    const colors = ['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#c77dff', '#ff9f1c'];
+    for (let i = 0; i < count; i++) {
+      const p = el('span', 'confetti');
+      p.style.background = colors[i % colors.length];
+      p.style.left = `${15 + Math.random() * 70}%`;
+      p.style.setProperty('--dx', `${(Math.random() - 0.5) * 140}px`);
+      p.style.setProperty('--dy', `${70 + Math.random() * 140}px`);
+      p.style.setProperty('--rot', `${Math.round(Math.random() * 540 - 270)}deg`);
+      p.style.animationDelay = `${(i % 5) * 35}ms`;
+      playArea.append(p);
+      setTimeout(() => p.remove(), 950);
+    }
+  }
+
+  function fanfare(won = true) {
+    const notes = won ? [523.25, 659.25, 783.99, 1046.5] : [311.13, 246.94];
+    notes.forEach((f, idx) => {
+      setTimeout(() => window.PlayableKit.tone(f, won ? 0.14 : 0.18, won ? 'triangle' : 'sawtooth', 0.08), idx * 95);
+    });
+  }
+
   window.PlayableKit = {
-    el, button, load, save, ready, pop, shake, vibrate, progress,
+    el, button, load, save, ready, pop, shake, vibrate, progress, burst, fanfare,
     setLifecycle(pauseHandler, resumeHandler) {
       onPause = pauseHandler;
       onResume = resumeHandler;

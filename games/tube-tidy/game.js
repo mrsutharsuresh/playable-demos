@@ -138,9 +138,14 @@
       best = Math.max(best, Math.min(level + 1, puzzles.length));
       completed = completed || final;
       PK.save(saveKey, { best, completed });
-      PK.tone(660, 0.14, 'triangle', 0.08);
+      PK.burst();
+      PK.fanfare(true);
+    } else if (!won) {
+      PK.fanfare(false);
     }
-    get('dialog-title').textContent = won ? (final ? 'Color library complete!' : 'So tidy!') : 'Try another pour';
+    const leftMoves = Math.max(0, puzzles[level - 1].limit - moves);
+    const stars = won ? (leftMoves >= 3 ? '★★★' : leftMoves >= 1 ? '★★☆' : '★☆☆') : '';
+    get('dialog-title').textContent = won ? (final ? 'Color library complete!' : `So tidy! ${stars}`) : 'Try another pour';
     get('dialog-copy').textContent = won
       ? (final ? 'You sorted all 10 puzzles.' : 'All colors sorted in ' + moves + ' moves.')
       : (noMoves ? 'No pours remain. Try a different path through this puzzle.' : 'You reached the move limit. Try a different sorting order.');

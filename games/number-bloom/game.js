@@ -128,11 +128,14 @@
       best = Math.max(best, Math.min(missions.length, level + 1));
       completed ||= final;
       void kit.save(key, { best, completed });
-      kit.tone(680, 0.14, 'triangle', 0.08);
+      kit.burst();
+      kit.fanfare(true);
     } else {
-      kit.tone(190, 0.14, 'sawtooth', 0.06);
+      kit.fanfare(false);
     }
-    get('dialog-title').textContent = win ? (final ? 'Garden complete!' : 'A new bloom!') : 'Try the garden again';
+    const leftMoves = Math.max(0, missions[level - 1].limit - moves);
+    const stars = win ? (leftMoves >= 3 ? '★★★' : leftMoves >= 1 ? '★★☆' : '★☆☆') : '';
+    get('dialog-title').textContent = win ? (final ? 'Garden complete!' : `A new bloom! ${stars}`) : 'Try the garden again';
     get('dialog-copy').textContent = win
       ? (final ? 'You completed all 10 garden missions.' : 'You grew a ' + missions[level - 1].target + ' tile!')
       : reason;

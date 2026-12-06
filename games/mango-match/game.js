@@ -295,9 +295,14 @@
       best = Math.max(best, Math.min(level + 1, goals.length));
       completed = completed || final;
       PK.save(saveKey, { best, completed });
-      PK.tone(660, 0.14, 'triangle', 0.09);
+      PK.burst();
+      PK.fanfare(true);
+    } else if (!won) {
+      PK.fanfare(false);
     }
-    get('dialog-title').textContent = won ? (final ? 'Orchard complete!' : 'Sweet harvest!') : 'One more try';
+    const leftMoves = Math.max(0, limits[level - 1] - moves);
+    const stars = won ? (leftMoves >= 3 ? '★★★' : leftMoves >= 1 ? '★★☆' : '★☆☆') : '';
+    get('dialog-title').textContent = won ? (final ? 'Orchard complete!' : `Sweet harvest! ${stars}`) : 'One more try';
     get('dialog-copy').textContent = won
       ? (final ? 'You harvested all 10 fruit missions.' : 'You scored ' + score + ' points.')
       : 'You ran out of moves before reaching the score target.';

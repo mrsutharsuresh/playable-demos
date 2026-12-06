@@ -163,9 +163,11 @@
       best = Math.max(best, Math.min(goals.length, level + 1));
       completed ||= final;
       void kit.save(key, { best, completed });
-      kit.tone(784, 0.16, 'triangle', 0.09);
+      kit.burst();
+      kit.fanfare(true);
+      const stars = tries === 2 ? '★★★' : '★★☆';
       showDialog(
-        final ? 'Parade complete!' : 'Pattern perfect!',
+        final ? 'Parade complete!' : `Pattern perfect! ${stars}`,
         final ? 'You mastered all 10 musical stages.' : 'You cleared ' + goals[level - 1] + ' rounds.',
         final ? 'Play again' : 'Next stage',
         () => {
@@ -174,7 +176,7 @@
         }
       );
     } else {
-      kit.tone(160, 0.2, 'sawtooth', 0.07);
+      kit.fanfare(false);
       showDialog('Try the pattern again', 'You used both tries. Start the stage again to see a new pattern.', 'Try again', startStage);
     }
   }

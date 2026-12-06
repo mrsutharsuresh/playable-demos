@@ -38,9 +38,12 @@
   top: 82%;
   z-index: 1;
   padding: 3px;
-  background: #216cbb;
-  box-shadow: 0 3px 0 #15538b;
+  background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+  box-shadow: 0 4px 0 #15538b, 0 8px 16px #0f172a33;
+  transition: transform .14s ease;
 }
+.courier .runner.bank-left { transform: translate(-50%, -50%) rotate(-13deg); }
+.courier .runner.bank-right { transform: translate(-50%, -50%) rotate(13deg); }
 .courier [hidden] { display: none; }
 .courier .play-area .dialog { padding: clamp(12px, 3vw, 24px); }
 @media (max-width: 350px) {

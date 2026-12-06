@@ -91,7 +91,14 @@
 
   function steer(nextLane) {
     if (active && !kit.isPaused()) {
+      const prev = lane;
       setLane(nextLane);
+      if (lane !== prev) {
+        const cls = lane < prev ? 'bank-left' : 'bank-right';
+        pilot.classList.remove('bank-left', 'bank-right');
+        pilot.classList.add(cls);
+        setTimeout(() => pilot.classList.remove(cls), 170);
+      }
       kit.tone(310 + lane * 45, 0.04, 'sine', 0.03);
     }
   }
@@ -164,7 +171,7 @@
     setControls();
     updateHud();
     if (!won) {
-      kit.tone(150, 0.22, 'sawtooth', 0.08);
+      kit.fanfare(false);
       kit.shake();
       kit.vibrate([22, 30, 22]);
       message.textContent = 'Storm hit!';
@@ -174,11 +181,13 @@
       unlockedRoute = Math.max(unlockedRoute, final ? route : route + 1);
       campaignCompleted ||= final;
       void kit.save(gameKey, { best: unlockedRoute, completed: campaignCompleted });
-      kit.tone(680, 0.16, 'triangle', 0.08);
+      kit.burst();
+      kit.fanfare(true);
       message.textContent = 'Checkpoint reached!';
+      const stars = parcels >= 8 ? '★★★' : parcels >= 4 ? '★★☆' : '★☆☆';
       const description = `Collected ${parcels} ${parcels === 1 ? 'parcel' : 'parcels'} on this route.`;
       showDialog(
-        final ? 'All 10 routes complete' : 'Route complete',
+        final ? 'All 10 routes complete' : `Route complete ${stars}`,
         description,
         final ? 'Replay from route 1' : 'Next route',
         () => {
