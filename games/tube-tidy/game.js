@@ -87,6 +87,8 @@
     get('moves').textContent = moves;
     get('limit').textContent = puzzles[level - 1].limit;
     const count = new Set(flasks.flat()).size;
+    const doneCount = flasks.filter((f) => f.length === capacity && f.every((c) => c === f[0])).length;
+    PK.progress(count ? doneCount / count : 0);
     get('mission').textContent = puzzles[level - 1].mystery
       ? `Sort ${count} colors (Mystery ?)`
       : `Sort ${count} colors`;
@@ -180,6 +182,8 @@
       moves++;
       selected = -1;
       PK.tone(480 + count * 60, 0.09, 'triangle', 0.06);
+      PK.vibrate(10);
+      PK.pop(rack.children[index], count > 1 ? `Pour +${count}!` : 'Pour!', '#0f766e');
       const pouredLabel = count > 1 ? `Poured ${count} ${colorNames[color]} layers!` : 'Poured! Select next flask.';
       get('message').textContent = pouredLabel;
       render();

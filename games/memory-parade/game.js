@@ -105,6 +105,7 @@
     get('target').textContent = goals[level - 1];
     const modeTag = reverseRound ? ' (MIRROR!)' : activePadCount() === 6 ? ' (6-Pad)' : '';
     get('mission').textContent = `Clear ${goals[level - 1]} rounds${modeTag}`;
+    kit.progress(round / goals[level - 1]);
   }
 
   function showStep() {
@@ -184,6 +185,8 @@
     const d = stepDurations();
     if (expectedIdx !== index) {
       kit.tone(185, 0.14, 'sawtooth', 0.06);
+      kit.shake();
+      kit.vibrate([18, 25, 18]);
       tries--;
       if (tries === 0) {
         finish(false);
@@ -193,6 +196,7 @@
       return;
     }
     kit.tone(designs[index].freq, 0.11, 'triangle', 0.08);
+    kit.vibrate(8);
     pads[index].classList.add('flash');
     setTimeout(() => pads[index]?.classList.remove('flash'), 120);
     input++;
@@ -201,6 +205,7 @@
       return;
     }
     round++;
+    kit.pop(pads[index], reverseRound ? '🪞 MIRROR CLEAR!' : `♪ Round ${round}!`, '#fde68a');
     hud();
     if (round === goals[level - 1]) finish(true);
     else addStep('Round complete. Tempo up — one light joins!', d.feedback);

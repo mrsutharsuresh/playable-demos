@@ -230,6 +230,24 @@
     return 'Nice match!';
   }
 
+  function feedback(anchorIdx, msg) {
+    const anchor = anchorIdx >= 0 ? cells[anchorIdx] : null;
+    if (msg.includes('Sun Mango') || msg.includes('Juicer Bolt')) {
+      PK.shake();
+      PK.vibrate([14, 24, 14]);
+      PK.pop(anchor, msg.includes('Sun Mango') ? '🌟 SUN MANGO!' : '⚡ BOLT!', '#c2410c');
+    } else if (msg.includes('Cascade')) {
+      PK.vibrate(14);
+      PK.pop(anchor, msg.split('!')[0] + '!', '#d97706');
+    } else if (msg.includes('frost')) {
+      PK.vibrate(12);
+      PK.pop(anchor, '❄ Cracked!', '#0284c7');
+    } else {
+      PK.vibrate(10);
+      PK.pop(anchor, '+30', '#15803d');
+    }
+  }
+
   function render() {
     cells.forEach((cell, index) => {
       const type = grid[index];
@@ -252,6 +270,7 @@
     get('mission').textContent = frostLeft > 0
       ? `Score ${goals[level - 1]} (${frostLeft} ❄)`
       : `Score ${goals[level - 1]} points`;
+    PK.progress(score / goals[level - 1]);
   }
 
   function reset(focus = false) {
@@ -324,6 +343,9 @@
       selected = -1;
       moves++;
       settle(null, burst);
+      PK.shake();
+      PK.vibrate([16, 25, 16]);
+      PK.pop(cells[otherIdx], `🌟 ${fruitNames[targetColor]}!`, '#b45309');
       get('message').textContent = `Sun Mango cleared all ${fruitNames[targetColor]}!`;
       render();
       if (score >= goals[level - 1]) finish(true);
@@ -336,13 +358,16 @@
       swap(first, second);
       selected = -1;
       PK.tone(200, 0.07, 'square', 0.04);
+      PK.vibrate([12, 20, 12]);
       get('message').textContent = 'That swap needs to match three or more fruits.';
       render();
       return;
     }
     selected = -1;
     moves++;
-    get('message').textContent = settle([first, second]);
+    const msg = settle([first, second]);
+    get('message').textContent = msg;
+    feedback(second, msg);
     render();
     if (score >= goals[level - 1]) finish(true);
     else if (moves >= limits[level - 1]) finish(false);
@@ -371,6 +396,36 @@
     cells.push(cell);
     board.append(cell);
   }
+
+  // Swipe-to-swap support for touch/mouse
+  let dragStart = null;
+  board.addEventListener('pointerdown', (e) => {
+    if (locked || PK.isPaused()) return;
+    const idx = cells.indexOf(e.target.closest('.cell'));
+    if (idx >= 0) dragStart = { idx, x: e.clientX, y: e.clientY };
+  });
+  board.addEventListener('pointermove', (e) => {
+    if (!dragStart || locked || PK.isPaused()) return;
+    const dx = e.clientX - dragStart.x;
+    const dy = e.clientY - dragStart.y;
+    if (Math.hypot(dx, dy) < 22) return;
+    const { idx } = dragStart;
+    dragStart = null;
+    let target = -1;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      if (dx > 0 && colOf(idx) < size - 1) target = idx + 1;
+      else if (dx < 0 && colOf(idx) > 0) target = idx - 1;
+    } else {
+      if (dy > 0 && rowOf(idx) < size - 1) target = idx + size;
+      else if (dy < 0 && rowOf(idx) > 0) target = idx - size;
+    }
+    if (target >= 0) {
+      selected = idx;
+      choose(target);
+    }
+  });
+  window.addEventListener('pointerup', () => { dragStart = null; });
+  window.addEventListener('pointercancel', () => { dragStart = null; });
 
   get('restart').addEventListener('click', () => {
     if (!locked && !PK.isPaused()) reset();

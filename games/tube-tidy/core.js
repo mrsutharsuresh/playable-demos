@@ -13,6 +13,8 @@
   let paused = false;
   let interactive = false;
   let audioEnabled = true;
+  let localMuted = false;
+  try { localMuted = localStorage.getItem('pk:muted') === '1'; } catch {}
   let audioCtx = null;
   let onPause = () => {};
   let onResume = () => {};
@@ -21,6 +23,7 @@
   let pendingSave;
   let loadFailed = false;
   let cloudProgress;
+  let progressBar = null;
 
   function updateInput() {
     app.inert = paused || !interactive;
@@ -44,6 +47,34 @@
       flushCloudSave();
     });
     api.game.firstFrameReady();
+  } else {
+    // Standalone web helpers: Back to Shelf link & Mute toggle in header
+    const header = app.querySelector('.header');
+    if (header) {
+      const nav = document.createElement('div');
+      nav.className = 'header-actions';
+      const back = document.createElement('a');
+      back.className = 'pill-btn';
+      back.href = '../../index.html';
+      back.textContent = '← Shelf';
+      back.setAttribute('aria-label', 'Back to game shelf');
+      const mute = document.createElement('button');
+      mute.type = 'button';
+      mute.className = 'pill-btn';
+      const syncMute = () => {
+        mute.textContent = localMuted ? '🔇' : '🔊';
+        mute.setAttribute('aria-label', localMuted ? 'Unmute sound' : 'Mute sound');
+        mute.setAttribute('aria-pressed', String(localMuted));
+      };
+      syncMute();
+      mute.addEventListener('click', () => {
+        localMuted = !localMuted;
+        try { localStorage.setItem('pk:muted', localMuted ? '1' : '0'); } catch {}
+        syncMute();
+      });
+      nav.append(back, mute);
+      header.append(nav);
+    }
   }
 
   function el(tag, className, label) {
@@ -88,7 +119,6 @@
         cloudProgress = normalize(parsed?.[key]);
         return cloudProgress;
       }).catch(() => {
-        // A failed cloud read must never be followed by a write that could erase existing progress.
         loadFailed = true;
         return normalize(null);
       });
@@ -109,9 +139,7 @@
       }
       cloudProgress = mergeProgress(cloudProgress, progress);
       await api.game.saveData(JSON.stringify({ [key]: cloudProgress }));
-    }).catch(() => {
-      // Keep progress in memory and send it at the next milestone if the host is temporarily unavailable.
-    });
+    }).catch(() => {});
     return saveChain;
   }
 
@@ -126,7 +154,7 @@
     try {
       const latest = normalize(readJson(localStorage.getItem(`pk:${key}`)));
       localStorage.setItem(`pk:${key}`, JSON.stringify(mergeProgress(latest, next)));
-    } catch { /* Private browsing can disable local storage. */ }
+    } catch {}
   }
 
   function ready() {
@@ -137,17 +165,65 @@
     if (hosted) api.game.gameReady();
   }
 
+  function isSoundOn() {
+    return audioEnabled && !paused && (hosted || !localMuted);
+  }
+
+  function pop(anchor, text, color = '#172037') {
+    const playArea = app.querySelector('.play-area');
+    if (!playArea || !text) return;
+    const node = el('div', 'float-pop', text);
+    node.style.color = color;
+    const areaRect = playArea.getBoundingClientRect();
+    if (anchor && anchor.getBoundingClientRect) {
+      const r = anchor.getBoundingClientRect();
+      node.style.left = `${Math.max(36, Math.min(areaRect.width - 36, r.left - areaRect.left + r.width / 2))}px`;
+      node.style.top = `${Math.max(24, r.top - areaRect.top + r.height * 0.35)}px`;
+    } else {
+      node.style.left = '50%';
+      node.style.top = '45%';
+    }
+    playArea.append(node);
+    setTimeout(() => node.remove(), 680);
+  }
+
+  function shake(target) {
+    const node = target || app.querySelector('.play-area');
+    if (!node) return;
+    node.classList.remove('shake');
+    void node.offsetWidth;
+    node.classList.add('shake');
+    setTimeout(() => node.classList.remove('shake'), 280);
+  }
+
+  function vibrate(pattern) {
+    try { navigator.vibrate?.(pattern); } catch {}
+  }
+
+  function progress(ratio) {
+    const mission = app.querySelector('.mission');
+    if (!mission) return;
+    if (!progressBar) {
+      const wrap = el('div', 'progress mission-progress');
+      progressBar = el('i');
+      wrap.append(progressBar);
+      mission.append(wrap);
+    }
+    const pct = Math.max(0, Math.min(100, Math.round(ratio * 100)));
+    progressBar.style.width = `${pct}%`;
+  }
+
   window.PlayableKit = {
-    el, button, load, save, ready,
+    el, button, load, save, ready, pop, shake, vibrate, progress,
     setLifecycle(pauseHandler, resumeHandler) {
       onPause = pauseHandler;
       onResume = resumeHandler;
     },
     isPaused: () => paused,
-    isAudioEnabled: () => audioEnabled && !paused,
+    isAudioEnabled: isSoundOn,
     setText(node, value) { node.textContent = String(value); },
     tone(freq, duration = 0.09, type = 'sine', volume = 0.08) {
-      if (!audioEnabled || paused) return;
+      if (!isSoundOn()) return;
       try {
         const Ctx = window.AudioContext || window.webkitAudioContext;
         if (!Ctx) return;
@@ -164,7 +240,7 @@
         gain.connect(audioCtx.destination);
         osc.start(now);
         osc.stop(now + duration);
-      } catch { /* AudioContext may be blocked until gesture. */ }
+      } catch {}
     }
   };
 })();

@@ -105,6 +105,8 @@
     get('moves').textContent = mission.limit - moves;
     get('target').textContent = mission.target;
     get('mission').textContent = 'Grow one tile to ' + mission.target;
+    const maxTile = Math.max(1, ...grid.filter((v) => v > 0));
+    kit.progress(Math.log2(maxTile) / Math.log2(mission.target));
   }
 
   function startMission() {
@@ -171,6 +173,9 @@
     moves++;
     const pitch = 320 + Math.min(10, Math.log2(value)) * 45;
     kit.tone(pitch, superBloom ? 0.14 : 0.09, superBloom ? 'triangle' : 'sine', 0.07);
+    kit.vibrate(superBloom ? [14, 20, 14] : 10);
+    kit.pop(cells[index], superBloom ? `🌸 4x ${value}!` : `+${value}`, superBloom ? '#b45309' : '#15803d');
+    if (superBloom) kit.shake();
     message.textContent = superBloom
       ? `Super Bloom! ${group.length} tiles jumped 4x to ${value}!`
       : stonesCleared > 0

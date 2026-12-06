@@ -1,12 +1,16 @@
 .sprite { position: absolute; pointer-events: none; }
 .courier { --accent: #216cbb; --accent2: #ffb25f; }
-.courier .play-area { background: linear-gradient(#b8e0ff, #f1fbff); }
+.courier .play-area { background: var(--sky, linear-gradient(#b8e0ff, #f1fbff)); }
 .courier .lane { height: clamp(190px, 45svh, 390px); }
 .courier .lane-column {
   border: 1px dashed #5078a0;
   padding: 0;
-  background: #fff7;
+  background: linear-gradient(180deg, #ffffff22 0%, #ffffff88 50%, #ffffff22 100%);
+  background-size: 100% 60px;
+  animation: skyDrift 1.4s linear infinite;
 }
+@keyframes skyDrift { from { background-position-y: 0; } to { background-position-y: 60px; } }
+@media (prefers-reduced-motion: reduce) { .courier .lane-column { animation: none; } }
 .courier .lane-column[aria-pressed="true"] { background: #fffc; }
 .courier button:focus-visible { outline: 3px solid #17365c; outline-offset: 2px; }
 .courier :disabled { cursor: default; }

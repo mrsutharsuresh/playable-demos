@@ -70,6 +70,7 @@
       ? `Turbo shield! (${(shieldTime / 1000).toFixed(1)}s)`
       : `Fly ${target} km`;
     pilot.classList.toggle('shielded', shieldTime > 0);
+    kit.progress(distance / target);
   }
 
   function setControls() {
@@ -164,6 +165,8 @@
     updateHud();
     if (!won) {
       kit.tone(150, 0.22, 'sawtooth', 0.08);
+      kit.shake();
+      kit.vibrate([22, 30, 22]);
       message.textContent = 'Storm hit!';
       showDialog('Route interrupted', 'A storm cloud hit your plane. Grab golden rings for a turbo shield!', 'Retry route', start);
     } else {
@@ -205,6 +208,8 @@
         if (shieldTime > 0) {
           shieldTime = 0;
           kit.tone(440, 0.12, 'triangle', 0.08);
+          kit.vibrate(14);
+          kit.pop(pilot, '🛡 SAVED!', '#b45309');
           message.textContent = 'Tailwind shield absorbed the storm!';
           continue;
         }
@@ -216,12 +221,16 @@
         shieldTime = 2800;
         parcels += 2;
         kit.tone(740, 0.12, 'triangle', 0.07);
+        kit.vibrate(14);
+        kit.pop(pilot, '⚡ TURBO +2!', '#b45309');
         message.textContent = 'Turbo shield active! (+2 parcels)';
       } else {
         streak++;
         const bonus = streak >= 3 ? 2 : 1;
         parcels += bonus;
         kit.tone(520 + Math.min(streak, 6) * 40, 0.08, 'sine', 0.06);
+        kit.vibrate(8);
+        kit.pop(pilot, bonus > 1 ? `🔥 x${streak} (+2)` : '+1 📦', '#1d4ed8');
         message.textContent = bonus > 1 ? `Parcel streak x${streak}! (+2)` : 'Parcel collected!';
       }
     }
@@ -247,6 +256,13 @@
     message.textContent = route >= 4
       ? 'Watch for drifting crosswind storms & grab boost rings!'
       : 'Collect parcels, grab boost rings, and dodge storms.';
+    const skies = [
+      'linear-gradient(#b8e0ff, #f1fbff)',
+      'linear-gradient(#ffe0b5, #fff3e0)',
+      'linear-gradient(#8ca6db, #d7e1ec)'
+    ];
+    const skyIdx = route >= 8 ? 2 : route >= 5 ? 1 : 0;
+    document.querySelector('.courier')?.style.setProperty('--sky', skies[skyIdx]);
     setLane(1);
     createCourse();
     updateHud();
@@ -259,6 +275,19 @@
   leftButton.addEventListener('click', () => steer(lane - 1));
   rightButton.addEventListener('click', () => steer(lane + 1));
   restartButton.addEventListener('click', start);
+
+  // Horizontal swipe steering on flight lanes
+  let swipeX = null;
+  course.addEventListener('pointerdown', (e) => { if (active && !kit.isPaused()) swipeX = e.clientX; });
+  course.addEventListener('pointermove', (e) => {
+    if (swipeX === null || !active || kit.isPaused()) return;
+    const dx = e.clientX - swipeX;
+    if (Math.abs(dx) < 24) return;
+    swipeX = null;
+    steer(lane + (dx > 0 ? 1 : -1));
+  });
+  window.addEventListener('pointerup', () => { swipeX = null; });
+  window.addEventListener('pointercancel', () => { swipeX = null; });
   document.addEventListener('keydown', event => {
     if (!active || kit.isPaused()) return;
     const key = event.key.toLowerCase();
