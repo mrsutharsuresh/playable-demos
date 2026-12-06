@@ -4,17 +4,18 @@
   const kit = window.PlayableKit;
   const gameKey = 'cloud-courier';
   const routes = [16, 20, 24, 28, 32, 36, 40, 44, 48, 52];
+  // P = parcel, X = storm, B = tailwind boost+shield, W = crosswind shifting storm
   const patterns = [
-    ['P-X', 'XP-', '-XP', 'X-P', 'PX-', '-PX'],
-    ['-PX', 'PX-', 'XP-', '-XP', 'P-X', 'X-P'],
-    ['X-P', 'PX-', '-PX', 'XP-', 'P-X', '-XP'],
-    ['PX-', '-PX', 'X-P', 'XP-', '-XP', 'P-X'],
-    ['PXX', 'XP-', '-XP', 'XXP', '-PX', 'X-P'],
-    ['XXP', '-PX', 'PXX', 'XP-', 'X-P', 'PX-'],
-    ['XPX', 'P-X', 'XXP', '-PX', 'PXX', 'X-P'],
-    ['PXX', 'X-P', 'XPX', '-XP', 'XXP', 'PX-'],
-    ['XXP', 'XPX', 'PX-', 'PXX', '-PX', 'XPX'],
-    ['XPX', 'XXP', 'PXX', 'XPX', 'PXX', 'XXP']
+    ['P-X', 'XP-', '-BP', 'X-P', 'PX-', '-PX'],
+    ['-PX', 'PX-', 'XP-', '-BP', 'P-X', 'X-P'],
+    ['X-P', 'PX-', '-PX', 'B-X', 'P-X', '-XP'],
+    ['PX-', '-WX', 'X-P', 'BP-', '-XP', 'P-X'],
+    ['PXX', 'XP-', '-BW', 'XXP', '-PX', 'X-P'],
+    ['XXP', '-BX', 'PWX', 'XP-', 'X-P', 'PX-'],
+    ['XPX', 'P-W', 'XXP', '-BX', 'PXX', 'W-P'],
+    ['PXX', 'X-B', 'WPX', '-XP', 'XXP', 'PX-'],
+    ['XXP', 'WPX', 'PX-', 'BXX', '-PX', 'XPX'],
+    ['XPX', 'WXP', 'PXX', 'BPX', 'PXX', 'XXW']
   ];
 
   const level = document.getElementById('level');
@@ -38,6 +39,8 @@
   let campaignCompleted = false;
   let distance = 0;
   let parcels = 0;
+  let streak = 0;
+  let shieldTime = 0; // ms remaining for tailwind boost + shield
   let lane = 1;
   let objects = [];
   let active = false;
@@ -63,7 +66,10 @@
     level.textContent = route;
     distanceDisplay.textContent = `${km}/${target}`;
     parcelDisplay.textContent = parcels;
-    mission.textContent = `Fly ${target} km`;
+    mission.textContent = shieldTime > 0
+      ? `Turbo shield! (${(shieldTime / 1000).toFixed(1)}s)`
+      : `Fly ${target} km`;
+    pilot.classList.toggle('shielded', shieldTime > 0);
   }
 
   function setControls() {
@@ -83,7 +89,10 @@
   }
 
   function steer(nextLane) {
-    if (active && !kit.isPaused()) setLane(nextLane);
+    if (active && !kit.isPaused()) {
+      setLane(nextLane);
+      kit.tone(310 + lane * 45, 0.04, 'sine', 0.03);
+    }
   }
 
   function clearObjects() {
@@ -93,16 +102,21 @@
 
   function createCourse() {
     const pattern = patterns[route - 1];
+    const offset = route % pattern.length;
     for (let arrival = 3; arrival < routes[route - 1]; arrival++) {
-      const row = pattern[(arrival - 3) % pattern.length];
+      const row = pattern[(arrival - 3 + offset) % pattern.length];
       for (const [index, marker] of [...row].entries()) {
         if (marker === '-') continue;
-        const storm = marker === 'X';
-        const icon = createIcon(storm ? 'storm' : 'package', storm ? 'obstacle' : 'parcel');
+        const storm = marker === 'X' || marker === 'W';
+        const wind = marker === 'W';
+        const boost = marker === 'B';
+        const sym = storm ? 'storm' : boost ? 'boost' : 'package';
+        const cls = storm ? (wind ? 'obstacle wind' : 'obstacle') : boost ? 'boost' : 'parcel';
+        const icon = createIcon(sym, cls);
         icon.setAttribute('hidden', '');
         icon.setAttribute('data-arrival', arrival);
         laneButtons[index].append(icon);
-        objects.push({ arrival, lane: index, storm, icon });
+        objects.push({ arrival, lane: index, storm, wind, boost, shifted: false, icon });
       }
     }
   }
@@ -110,6 +124,12 @@
   function updateCourse() {
     for (const object of objects) {
       const gap = object.arrival - distance;
+      if (object.wind && !object.shifted && gap <= 1.55 && gap > 0) {
+        object.shifted = true;
+        const nextLane = object.lane === 0 ? 1 : object.lane === 2 ? 1 : (Math.floor(object.arrival) % 2 === 0 ? 0 : 2);
+        object.lane = nextLane;
+        laneButtons[nextLane].append(object.icon);
+      }
       const visible = gap <= 2.75 && gap > 0;
       object.icon.toggleAttribute('hidden', !visible);
       if (visible) object.icon.style.top = `${82 - 30 * gap}%`;
@@ -143,14 +163,16 @@
     setControls();
     updateHud();
     if (!won) {
-      message.textContent = 'Storm hit';
-      showDialog('Route interrupted', 'A storm cloud hit your plane. Try the same route again.', 'Retry route', start);
+      kit.tone(150, 0.22, 'sawtooth', 0.08);
+      message.textContent = 'Storm hit!';
+      showDialog('Route interrupted', 'A storm cloud hit your plane. Grab golden rings for a turbo shield!', 'Retry route', start);
     } else {
       const final = route === routes.length;
       unlockedRoute = Math.max(unlockedRoute, final ? route : route + 1);
       campaignCompleted ||= final;
       void kit.save(gameKey, { best: unlockedRoute, completed: campaignCompleted });
-      message.textContent = 'Checkpoint reached';
+      kit.tone(680, 0.16, 'triangle', 0.08);
+      message.textContent = 'Checkpoint reached!';
       const description = `Collected ${parcels} ${parcels === 1 ? 'parcel' : 'parcels'} on this route.`;
       showDialog(
         final ? 'All 10 routes complete' : 'Route complete',
@@ -170,21 +192,41 @@
     if (!active || kit.isPaused()) return;
     const elapsed = lastTime === null ? 0 : Math.min(time - lastTime, 50);
     lastTime = time;
+    const prevShield = shieldTime > 0;
+    if (shieldTime > 0) shieldTime = Math.max(0, shieldTime - elapsed);
+    const speedFactor = shieldTime > 0 ? 1.38 : 1;
     const target = routes[route - 1];
-    const nextDistance = Math.min(target, distance + elapsed / (680 - (route - 1) * 24));
+    const nextDistance = Math.min(target, distance + (elapsed * speedFactor) / (680 - (route - 1) * 24));
     const crossings = objects.filter(object => object.arrival <= nextDistance);
     for (const object of crossings) {
       object.icon.remove();
       if (object.lane !== lane) continue;
       if (object.storm) {
+        if (shieldTime > 0) {
+          shieldTime = 0;
+          kit.tone(440, 0.12, 'triangle', 0.08);
+          message.textContent = 'Tailwind shield absorbed the storm!';
+          continue;
+        }
         distance = object.arrival;
         finish(false);
         return;
       }
-      parcels++;
+      if (object.boost) {
+        shieldTime = 2800;
+        parcels += 2;
+        kit.tone(740, 0.12, 'triangle', 0.07);
+        message.textContent = 'Turbo shield active! (+2 parcels)';
+      } else {
+        streak++;
+        const bonus = streak >= 3 ? 2 : 1;
+        parcels += bonus;
+        kit.tone(520 + Math.min(streak, 6) * 40, 0.08, 'sine', 0.06);
+        message.textContent = bonus > 1 ? `Parcel streak x${streak}! (+2)` : 'Parcel collected!';
+      }
     }
     if (crossings.length) objects = objects.filter(object => object.arrival > nextDistance);
-    const hudChanged = crossings.length > 0 || Math.floor(distance) !== Math.floor(nextDistance);
+    const hudChanged = crossings.length > 0 || prevShield !== (shieldTime > 0) || shieldTime > 0 || Math.floor(distance) !== Math.floor(nextDistance);
     distance = nextDistance;
     if (hudChanged) updateHud();
     updateCourse();
@@ -198,9 +240,13 @@
     clearObjects();
     distance = 0;
     parcels = 0;
+    streak = 0;
+    shieldTime = 0;
     active = true;
     overlay.classList.add('hidden');
-    message.textContent = 'Collect parcels and steer clear of storms.';
+    message.textContent = route >= 4
+      ? 'Watch for drifting crosswind storms & grab boost rings!'
+      : 'Collect parcels, grab boost rings, and dodge storms.';
     setLane(1);
     createCourse();
     updateHud();
@@ -246,7 +292,7 @@
     } else {
       showDialog(
         'Ready, pilot?',
-        'Dodge storm clouds and pick up parcels. Reach each checkpoint to unlock the next route.',
+        'Dodge storm clouds (some drift in crosswinds!), collect parcels, and grab golden rings for a turbo shield.',
         route === 1 ? 'Start flying' : 'Continue flying',
         start
       );

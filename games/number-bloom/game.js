@@ -9,21 +9,22 @@
   const message = get('message');
   const key = 'number-bloom';
   const size = 5;
+  // -1 = garden stone (clears when adjacent group merges)
   const missions = [
     { target: 32, limit: 10, tiles: [0,0,0,0,0, 0,8,0,0,8, 0,4,4,0,4, 0,8,8,0,4, 8,8,4,4,4] },
     { target: 32, limit: 10, tiles: [0,0,0,0,0, 0,8,0,0,4, 4,8,0,2,2, 2,4,0,2,16, 8,8,2,8,2] },
     { target: 64, limit: 11, tiles: [0,0,8,0,0, 0,8,8,4,0, 0,4,8,4,4, 16,8,8,16,4, 16,16,4,8,16] },
     { target: 64, limit: 9, tiles: [0,8,8,0,0, 0,16,8,0,32, 0,16,4,4,8, 8,4,8,4,8, 8,32,4,4,8] },
-    { target: 128, limit: 12, tiles: [8,8,0,0,0, 32,32,0,0,4, 4,8,0,32,16, 32,4,8,16,32, 8,8,8,64,4] },
-    { target: 128, limit: 11, tiles: [0,0,4,0,16, 0,8,16,8,8, 0,16,32,8,16, 16,16,8,4,16, 4,4,16,32,16] },
-    { target: 256, limit: 12, tiles: [32,8,0,16,0, 8,64,0,32,128, 32,64,0,8,64, 64,32,0,32,128, 8,64,16,16,32] },
-    { target: 256, limit: 11, tiles: [8,32,8,0,0, 16,16,8,8,0, 32,8,8,64,16, 32,32,8,32,64, 8,32,8,64,32] },
-    { target: 512, limit: 11, tiles: [16,16,0,16,16, 64,128,0,16,32, 32,128,0,32,256, 64,32,16,128,32, 16,128,32,32,16] },
-    { target: 512, limit: 11, tiles: [64,0,8,0,8, 64,32,256,32,16, 16,32,64,64,16, 8,16,32,16,8, 16,64,8,128,64] }
+    { target: 128, limit: 12, tiles: [8,8,0,0,0, 32,32,-1,0,4, 4,8,0,32,16, 32,4,8,16,32, 8,8,8,64,4] },
+    { target: 128, limit: 11, tiles: [0,0,4,0,16, 0,8,16,8,8, 0,16,-1,8,16, 16,16,8,4,16, 4,4,16,32,16] },
+    { target: 256, limit: 12, tiles: [32,8,0,16,0, 8,64,-1,32,128, 32,64,0,8,64, 64,32,-1,32,128, 8,64,16,16,32] },
+    { target: 256, limit: 11, tiles: [8,32,8,0,0, 16,16,8,8,0, 32,8,-1,64,16, 32,32,8,32,64, 8,32,8,64,32] },
+    { target: 512, limit: 11, tiles: [16,16,0,16,16, 64,128,-1,16,32, 32,128,-1,32,256, 64,32,16,128,32, 16,128,32,32,16] },
+    { target: 512, limit: 11, tiles: [64,0,8,0,8, 64,32,256,32,16, 16,32,64,64,16, 8,16,-1,16,8, 16,64,8,128,64] }
   ];
   const palette = {
     2: '#dff5cd', 4: '#b8e6a0', 8: '#8dd588', 16: '#6dc9a1',
-    32: '#69c7c8', 64: '#7fb6ee', 128: '#a896e9', 256: '#ed9cc5', 512: '#f1bd69'
+    32: '#69c7c8', 64: '#7fb6ee', 128: '#a896e9', 256: '#ed9cc5', 512: '#f1bd69', 1024: '#ff9a76'
   };
   const neighbors = Array.from({ length: size * size }, (_, index) => {
     const row = Math.floor(index / size);
@@ -53,7 +54,7 @@
 
   function groupAt(index) {
     const value = grid[index];
-    if (!value) return [];
+    if (value <= 0) return [];
     const group = new Set([index]);
     for (const position of group) {
       for (const neighbor of neighbors[position]) {
@@ -72,11 +73,18 @@
     for (let column = 0; column < size; column++) {
       let destination = (size - 1) * size + column;
       for (let source = destination; source >= 0; source -= size) {
+        if (grid[source] === -1) {
+          destination = source - size;
+          continue;
+        }
         if (!grid[source]) continue;
-        grid[destination] = grid[source];
+        while (destination >= 0 && grid[destination] === -1) destination -= size;
+        if (destination < 0) break;
+        const val = grid[source];
+        grid[source] = 0;
+        grid[destination] = val;
         destination -= size;
       }
-      for (; destination >= 0; destination -= size) grid[destination] = 0;
     }
   }
 
@@ -84,10 +92,14 @@
     const mission = missions[level - 1];
     cells.forEach((cell, index) => {
       const value = grid[index];
-      cell.classList.toggle('empty', !value);
-      cell.textContent = value || '';
-      cell.style.background = palette[value] || '';
-      cell.setAttribute('aria-label', value ? 'Number ' + value + ', cell ' + (index + 1) : 'Empty cell ' + (index + 1));
+      const isStone = value === -1;
+      cell.classList.toggle('empty', value === 0);
+      cell.classList.toggle('stone', isStone);
+      cell.textContent = isStone ? '🪨' : value || '';
+      cell.style.background = isStone ? '' : (palette[value] || '');
+      cell.setAttribute('aria-label', isStone
+        ? 'Garden stone, cell ' + (index + 1)
+        : (value ? 'Number ' + value + ', cell ' + (index + 1) : 'Empty cell ' + (index + 1)));
     });
     get('level').textContent = level;
     get('moves').textContent = mission.limit - moves;
@@ -103,7 +115,7 @@
     overlay.classList.add('hidden');
     board.inert = false;
     get('restart').disabled = false;
-    message.textContent = 'Choose where the new tile will grow.';
+    message.textContent = 'Merge 4+ tiles at once for a 4x Super Bloom!';
     paint();
   }
 
@@ -114,16 +126,19 @@
       best = Math.max(best, Math.min(missions.length, level + 1));
       completed ||= final;
       void kit.save(key, { best, completed });
+      kit.tone(680, 0.14, 'triangle', 0.08);
+    } else {
+      kit.tone(190, 0.14, 'sawtooth', 0.06);
     }
     get('dialog-title').textContent = win ? (final ? 'Garden complete!' : 'A new bloom!') : 'Try the garden again';
     get('dialog-copy').textContent = win
-      ? (final ? 'You completed all 10 garden missions.' : 'You grew a ' + missions[level - 1].target + ' tile.')
+      ? (final ? 'You completed all 10 garden missions.' : 'You grew a ' + missions[level - 1].target + ' tile!')
       : reason;
     dialogButton.textContent = win ? (final ? 'Play again' : 'Next garden') : 'Try again';
     dialogAction = () => {
       if (win) level = final ? 1 : level + 1;
       startMission();
-      cells[grid.findIndex(Boolean)]?.focus();
+      cells[grid.findIndex((v) => v > 0)]?.focus();
     };
     board.inert = true;
     get('restart').disabled = true;
@@ -132,21 +147,38 @@
   }
 
   function tap(index) {
-    if (locked || kit.isPaused() || !grid[index]) return;
+    if (locked || kit.isPaused() || grid[index] <= 0) return;
     const group = groupAt(index);
     if (group.length < 2) {
+      kit.tone(210, 0.06, 'square', 0.03);
       message.textContent = 'Choose a tile touching another tile with the same number.';
       return;
     }
-    const value = grid[index] * 2;
-    group.forEach((tile) => { grid[tile] = 0; });
+    const superBloom = group.length >= 4;
+    const value = Math.min(1024, grid[index] * (superBloom ? 4 : 2));
+    let stonesCleared = 0;
+    for (const tile of group) {
+      for (const n of neighbors[tile]) {
+        if (grid[n] === -1) {
+          grid[n] = 0;
+          stonesCleared++;
+        }
+      }
+      grid[tile] = 0;
+    }
     grid[index] = value;
     settle();
     moves++;
-    message.textContent = group.length + ' tiles merged into ' + value + '.';
+    const pitch = 320 + Math.min(10, Math.log2(value)) * 45;
+    kit.tone(pitch, superBloom ? 0.14 : 0.09, superBloom ? 'triangle' : 'sine', 0.07);
+    message.textContent = superBloom
+      ? `Super Bloom! ${group.length} tiles jumped 4x to ${value}!`
+      : stonesCleared > 0
+        ? `Merged into ${value} & cleared ${stonesCleared} stone${stonesCleared > 1 ? 's' : ''}!`
+        : `${group.length} tiles merged into ${value}.`;
     paint();
     const mission = missions[level - 1];
-    if (value === mission.target) finish(true);
+    if (value >= mission.target) finish(true);
     else if (moves >= mission.limit) finish(false, 'You ran out of moves. Try a different order.');
     else if (!hasMove()) finish(false, 'No matching neighbors remain. Try merging in a different spot.');
   }

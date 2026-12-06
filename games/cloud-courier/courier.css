@@ -12,12 +12,22 @@
 .courier :disabled { cursor: default; }
 .courier .runner,
 .courier .obstacle,
-.courier .parcel {
+.courier .parcel,
+.courier .boost {
+  position: absolute;
+  left: 50%;
   width: min(42px, 80%);
   height: auto;
   aspect-ratio: 1;
   transform: translate(-50%, -50%);
   pointer-events: none;
+}
+.courier .runner.shielded {
+  background: #f59e0b;
+  box-shadow: 0 0 0 4px #fde68a, 0 3px 0 #b45309;
+}
+.courier .obstacle.wind {
+  filter: drop-shadow(0 0 4px #38bdf8);
 }
 .courier .runner {
   bottom: auto;

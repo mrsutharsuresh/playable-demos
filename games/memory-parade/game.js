@@ -10,13 +10,15 @@
   const message = get('message');
   const key = 'memory-parade';
   const goals = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13];
+  const mirrorStages = new Set([3, 6, 9, 10]);
   const designs = [
-    { mark: '●', color: '#fa748d', label: 'Circle' },
-    { mark: '▲', color: '#ffc64f', label: 'Triangle' },
-    { mark: '◆', color: '#49bda7', label: 'Diamond' },
-    { mark: '★', color: '#7189ef', label: 'Star' }
+    { mark: '●', color: '#fa748d', label: 'Circle', freq: 523.25 },
+    { mark: '▲', color: '#ffc64f', label: 'Triangle', freq: 659.25 },
+    { mark: '◆', color: '#49bda7', label: 'Diamond', freq: 783.99 },
+    { mark: '★', color: '#7189ef', label: 'Star', freq: 987.77 },
+    { mark: '■', color: '#f97316', label: 'Square', freq: 587.33 },
+    { mark: '✦', color: '#ec4899', label: 'Spark', freq: 739.99 }
   ];
-  const durations = { lit: 440, gap: 185, first: 480, feedback: 550 };
 
   let level = 1;
   let best = 1;
@@ -25,6 +27,7 @@
   let sequence = [];
   let input = 0;
   let tries = 2;
+  let reverseRound = false;
   let phase = 'loading';
   let litPad = -1;
   let playbackIndex = 0;
@@ -33,17 +36,36 @@
   let resumeAfter = 0;
   let deadline = 0;
   let dialogAction;
+  let pads = [];
 
-  const pads = designs.map(({ mark, color, label }, index) => {
-    const pad = kit.button(mark, () => tap(index), 'memory-button');
-    pad.style.background = color;
-    pad.setAttribute('aria-label', label + ', key ' + (index + 1));
-    padArea.append(pad);
-    return pad;
-  });
+  function activePadCount() {
+    return level >= 5 ? 6 : 4;
+  }
+
+  function buildPads() {
+    const count = activePadCount();
+    padArea.classList.toggle('six', count === 6);
+    padArea.setAttribute('aria-label', count === 6 ? 'Six light pads' : 'Four light pads');
+    pads = designs.slice(0, count).map(({ mark, color, label }, index) => {
+      const pad = kit.button(mark, () => tap(index), 'memory-button');
+      pad.style.background = color;
+      pad.setAttribute('aria-label', label + ', key ' + (index + 1));
+      return pad;
+    });
+    padArea.replaceChildren(...pads);
+  }
+
+  function stepDurations() {
+    const lit = Math.max(240, 430 - round * 16 - (level - 1) * 8);
+    const gap = Math.max(115, 185 - round * 6);
+    return { lit, gap, first: 460, feedback: 520 };
+  }
 
   function showLit(index) {
     litPad = index;
+    if (index >= 0 && designs[index]) {
+      kit.tone(designs[index].freq, 0.14, 'triangle', 0.08);
+    }
     paintLights();
   }
 
@@ -81,14 +103,18 @@
     get('level').textContent = level;
     get('round').textContent = round;
     get('target').textContent = goals[level - 1];
-    get('mission').textContent = 'Clear ' + goals[level - 1] + ' rounds';
+    const modeTag = reverseRound ? ' (MIRROR!)' : activePadCount() === 6 ? ' (6-Pad)' : '';
+    get('mission').textContent = `Clear ${goals[level - 1]} rounds${modeTag}`;
   }
 
   function showStep() {
+    const d = stepDurations();
     if (playbackIndex === sequence.length) {
       phase = 'input';
       input = 0;
-      message.textContent = 'Your turn. Repeat the lights in order.';
+      message.textContent = reverseRound
+        ? 'Mirror Round! Repeat the lights in REVERSE order!'
+        : 'Your turn. Repeat the lights in order.';
       return;
     }
     const index = sequence[playbackIndex];
@@ -97,8 +123,8 @@
     waiting(() => {
       showLit(-1);
       playbackIndex++;
-      waiting(showStep, durations.gap);
-    }, durations.lit);
+      waiting(showStep, d.gap);
+    }, d.lit);
   }
 
   function playPattern(text, delay) {
@@ -111,7 +137,9 @@
 
   function addStep(text, delay) {
     sequence.push(Math.floor(Math.random() * pads.length));
-    playPattern(text, delay);
+    reverseRound = mirrorStages.has(level) && round + 1 === goals[level - 1];
+    hud();
+    playPattern(reverseRound ? 'Mirror Finale! Watch carefully…' : text, delay);
   }
 
   function showDialog(title, description, actionLabel, action) {
@@ -134,9 +162,10 @@
       best = Math.max(best, Math.min(goals.length, level + 1));
       completed ||= final;
       void kit.save(key, { best, completed });
+      kit.tone(784, 0.16, 'triangle', 0.09);
       showDialog(
         final ? 'Parade complete!' : 'Pattern perfect!',
-        final ? 'You remembered all 10 stages.' : 'You cleared ' + goals[level - 1] + ' rounds.',
+        final ? 'You mastered all 10 musical stages.' : 'You cleared ' + goals[level - 1] + ' rounds.',
         final ? 'Play again' : 'Next stage',
         () => {
           level = final ? 1 : level + 1;
@@ -144,45 +173,54 @@
         }
       );
     } else {
+      kit.tone(160, 0.2, 'sawtooth', 0.07);
       showDialog('Try the pattern again', 'You used both tries. Start the stage again to see a new pattern.', 'Try again', startStage);
     }
   }
 
   function tap(index) {
-    if (phase !== 'input' || kit.isPaused()) return;
-    if (sequence[input] !== index) {
+    if (phase !== 'input' || kit.isPaused() || index >= pads.length) return;
+    const expectedIdx = reverseRound ? sequence[sequence.length - 1 - input] : sequence[input];
+    const d = stepDurations();
+    if (expectedIdx !== index) {
+      kit.tone(185, 0.14, 'sawtooth', 0.06);
       tries--;
       if (tries === 0) {
         finish(false);
         return;
       }
-      playPattern('One try left. Watch the same pattern again.', durations.feedback);
+      playPattern('One try left. Watch the same pattern again.', d.feedback);
       return;
     }
+    kit.tone(designs[index].freq, 0.11, 'triangle', 0.08);
+    pads[index].classList.add('flash');
+    setTimeout(() => pads[index]?.classList.remove('flash'), 120);
     input++;
     if (input < sequence.length) {
-      message.textContent = 'Correct. ' + input + ' of ' + sequence.length + ' lights.';
+      message.textContent = (reverseRound ? 'Reverse: ' : 'Correct. ') + input + ' of ' + sequence.length + ' lights.';
       return;
     }
     round++;
     hud();
     if (round === goals[level - 1]) finish(true);
-    else addStep('Round complete. One light joins the pattern.', durations.feedback);
+    else addStep('Round complete. Tempo up — one light joins!', d.feedback);
   }
 
   function startStage() {
     cancelWaiting();
     dialogAction = undefined;
+    buildPads();
     round = 0;
     sequence = [];
     input = 0;
     tries = 2;
+    reverseRound = false;
     overlay.classList.add('hidden');
     padArea.inert = false;
     restartButton.disabled = false;
     hud();
-    addStep('Get ready to watch the first light.', durations.first);
-    pads[0].focus();
+    addStep('Get ready to watch the first light.', stepDurations().first);
+    pads[0]?.focus();
   }
 
   dialogButton.addEventListener('click', () => {
@@ -192,7 +230,7 @@
     if (!kit.isPaused() && (phase === 'watch' || phase === 'input')) startStage();
   });
   document.addEventListener('keydown', (event) => {
-    if (/^[1-4]$/.test(event.key) && !event.repeat) tap(Number(event.key) - 1);
+    if (/^[1-6]$/.test(event.key) && !event.repeat) tap(Number(event.key) - 1);
   });
   kit.setLifecycle(() => {
     if (timer !== null) {
@@ -213,10 +251,11 @@
     completed = save?.completed === true;
     level = best;
     phase = 'intro';
+    buildPads();
     hud();
     showDialog(
       'Ready to remember?',
-      'Watch the lights in order, then repeat them. Each stage gives you two tries.',
+      'Listen and watch the lights! Later stages speed up, unlock 6 pads, and end with a Mirror Round.',
       'Start parade',
       startStage
     );

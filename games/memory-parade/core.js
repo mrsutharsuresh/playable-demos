@@ -13,6 +13,7 @@
   let paused = false;
   let interactive = false;
   let audioEnabled = true;
+  let audioCtx = null;
   let onPause = () => {};
   let onResume = () => {};
   let cloudLoad;
@@ -144,6 +145,26 @@
     },
     isPaused: () => paused,
     isAudioEnabled: () => audioEnabled && !paused,
-    setText(node, value) { node.textContent = String(value); }
+    setText(node, value) { node.textContent = String(value); },
+    tone(freq, duration = 0.09, type = 'sine', volume = 0.08) {
+      if (!audioEnabled || paused) return;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        audioCtx ??= new Ctx();
+        if (audioCtx.state === 'suspended') void audioCtx.resume();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      } catch { /* AudioContext may be blocked until gesture. */ }
+    }
   };
 })();
