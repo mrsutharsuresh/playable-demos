@@ -11,6 +11,7 @@
   document.body.append(loading);
 
   let paused = false;
+  let pickerOpen = false;
   let interactive = false;
   let audioEnabled = true;
   let localMuted = false;
@@ -265,32 +266,58 @@
     stat.setAttribute('tabindex', '0');
     stat.setAttribute('aria-label', 'Select stage');
     let picker = null;
-    const close = () => { picker?.remove(); picker = null; };
+    const onKey = (e) => {
+      if (e.key === 'Escape' && picker) {
+        e.preventDefault();
+        e.stopPropagation();
+        close(true);
+      }
+    };
+    const close = (restoreFocus = false) => {
+      if (!picker) return;
+      picker.remove();
+      picker = null;
+      document.removeEventListener('keydown', onKey, true);
+      pickerOpen = false;
+      if (!paused) onResume();
+      if (restoreFocus) stat.focus();
+    };
     const open = () => {
       if (paused || !interactive) return;
-      if (picker) { close(); return; }
+      if (picker) { close(true); return; }
       const best = getBest();
       const cur = getCurrent();
       const stars = getStars() || {};
+      pickerOpen = true;
+      onPause();
       picker = el('div', 'overlay stage-overlay');
       const card = el('div', 'dialog stage-dialog');
+      card.setAttribute('role', 'dialog');
+      card.setAttribute('aria-modal', 'true');
+      card.setAttribute('aria-label', 'Select stage');
       card.append(el('h2', '', 'Select stage'));
       const grid = el('div', 'stage-grid');
+      let focusTarget = null;
       for (let i = 1; i <= total; i++) {
         const unlocked = i <= best;
         const s = stars[String(i)] || 0;
         const btn = button(
           `${i}\n${unlocked ? ('★'.repeat(s) + '☆'.repeat(3 - s)) : '🔒'}`,
-          () => { close(); onSelect(i); },
+          () => { close(false); onSelect(i); },
           'stage-tile' + (i === cur ? ' current' : '')
         );
         btn.disabled = !unlocked;
         btn.setAttribute('aria-label', `Stage ${i}${unlocked ? `, ${s} stars` : ', locked'}`);
+        if (i === cur && unlocked) focusTarget = btn;
+        else if (!focusTarget && unlocked) focusTarget = btn;
         grid.append(btn);
       }
-      card.append(grid, button('Close', close, 'secondary'));
+      const closeBtn = button('Close', () => close(true), 'secondary');
+      card.append(grid, closeBtn);
       picker.append(card);
       playArea.append(picker);
+      document.addEventListener('keydown', onKey, true);
+      (focusTarget || closeBtn).focus();
     };
     stat.addEventListener('click', open);
     stat.addEventListener('keydown', (e) => {
@@ -304,7 +331,7 @@
       onPause = pauseHandler;
       onResume = resumeHandler;
     },
-    isPaused: () => paused,
+    isPaused: () => paused || pickerOpen,
     isAudioEnabled: isSoundOn,
     setText(node, value) { node.textContent = String(value); },
     tone(freq, duration = 0.09, type = 'sine', volume = 0.08) {

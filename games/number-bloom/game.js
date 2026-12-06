@@ -11,8 +11,8 @@
   const size = 5;
   // -1 = garden stone (clears when adjacent group merges); beds = fixed irrigation cell indices
   const missions = [
-    { target: 32, limit: 10, beds: [17], tiles: [0,0,0,0,0, 0,0,0,0,0, 0,4,4,0,0, 0,8,0,8,0, 8,8,16,8,8] },
-    { target: 32, limit: 10, beds: [], tiles: [0,0,0,0,0, 0,8,0,0,4, 4,8,0,2,2, 2,4,0,2,16, 8,8,2,8,2] },
+    { target: 32, limit: 8, beds: [17], tiles: [0,0,0,0,0, 0,0,0,0,0, 0,4,4,0,0, 0,8,0,0,0, 0,16,0,0,0] },
+    { target: 32, limit: 3, beds: [], tiles: [0,0,0,0,0, 0,0,0,0,0, 0,4,4,0,0, 0,8,8,8,0, 0,0,0,0,0] },
     { target: 64, limit: 11, beds: [12], tiles: [0,0,8,0,0, 0,8,8,4,0, 0,4,8,4,4, 16,8,8,16,4, 16,16,4,8,16] },
     { target: 64, limit: 9, beds: [], tiles: [0,8,8,0,0, 0,16,8,0,32, 0,16,4,4,8, 8,4,8,4,8, 8,32,4,4,8] },
     { target: 128, limit: 12, beds: [11], tiles: [8,8,0,0,0, 32,32,-1,0,4, 4,8,0,32,16, 32,4,8,16,32, 8,8,8,64,4] },
