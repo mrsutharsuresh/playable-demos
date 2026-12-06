@@ -171,8 +171,10 @@
       }
       if (c && arrival === c.gateAt) {
         addObj(arrival, c.gateLane, 'G');
-        // Offer an optional boost in another lane on routes 7+ for meaningful risk/reward choice
-        if (route >= 7) addObj(arrival, (c.gateLane + 1) % 3, 'B');
+        continue;
+      }
+      if (c && route >= 7 && arrival === c.gateAt - 2) {
+        addObj(arrival, (c.gateLane + 1) % 3, 'B');
         continue;
       }
       // Keep approach 1km before contract gate storm-free
@@ -313,6 +315,7 @@
               message.textContent = `Contract aboard! Deliver to ${laneNames[contracts[route].gateLane]} gate.`;
             } else {
               contractState = 'missed';
+              distance = obj.arrival;
               for (const o of crossings) o.icon.remove();
               finish(false, 'You flew past the contract pickup lane!');
               return;
@@ -327,6 +330,7 @@
               message.textContent = 'Contract delivered! Finish the route!';
             } else {
               contractState = 'missed';
+              distance = obj.arrival;
               for (const o of crossings) o.icon.remove();
               finish(false, 'You missed the delivery gate!');
               return;

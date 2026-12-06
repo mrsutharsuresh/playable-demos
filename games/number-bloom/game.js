@@ -150,9 +150,13 @@
     overlay.classList.add('hidden');
     board.inert = false;
     get('restart').disabled = false;
-    message.textContent = beds.size > 0
-      ? 'Merge beside a 💧 bed to water it! Merge 4+ for 4x Super Bloom.'
-      : (level === 2 ? 'Merge 4+ tiles at once for a 4x Super Bloom!' : 'Choose where the new tile will grow.');
+    message.textContent = level === 1
+      ? 'Merge matching neighbors beside the 💧 bed to water it!'
+      : level === 2
+        ? 'Merge 4+ matching tiles at once for a 4x Super Bloom!'
+        : beds.size > 0
+          ? 'Merge beside 💧 beds to water them & grow the target tile.'
+          : 'Choose where the new tile will grow.';
     paint();
     armHint();
   }

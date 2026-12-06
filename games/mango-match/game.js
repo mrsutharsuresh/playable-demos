@@ -399,10 +399,10 @@
     if (st.frostRequired && frostLeft > 0) parts.push(`clear ${frostLeft} frost`);
     if (st.crate.length && crateProgress < st.crate.length) parts.push(`pack ${st.crate.length - crateProgress} crate`);
     get('mission').textContent = parts.join(' & ') + (!st.frostRequired && frostLeft > 0 ? ` (${frostLeft} ❄)` : '');
-    const scoreRatio = Math.min(1, score / st.goal);
-    const frostRatio = st.frostRequired && st.ice.length ? (st.ice.length - frostLeft) / st.ice.length : 1;
-    const crateRatio = st.crate.length ? crateProgress / st.crate.length : 1;
-    PK.progress((scoreRatio + frostRatio + crateRatio) / 3);
+    const progressParts = [Math.min(1, score / st.goal)];
+    if (st.frostRequired && st.ice.length) progressParts.push((st.ice.length - frostLeft) / st.ice.length);
+    if (st.crate.length) progressParts.push(crateProgress / st.crate.length);
+    PK.progress(progressParts.reduce((a, b) => a + b, 0) / progressParts.length);
   }
 
   function reset(focus = false) {

@@ -82,9 +82,10 @@
     const slots = sequence.map((tok, i) => {
       const isLit = phase === 'watch' && i === litBeat;
       const isDone = phase === 'input' && i < input;
-      const text = isDone
-        ? (tok === REST ? '—' : designs[tok].mark)
-        : (phase === 'watch' && i === litBeat ? (tok === REST ? '—' : designs[tok].mark) : String(i + 1));
+      const shownTok = isDone && reverseRound ? sequence[sequence.length - 1 - i] : tok;
+      const text = isDone || isLit
+        ? (shownTok === REST ? '—' : designs[shownTok].mark)
+        : String(i + 1);
       const cls = 'beat-slot' + (isLit ? ' active' : isDone ? ' done' : '');
       return kit.el('span', cls, text);
     });

@@ -148,8 +148,8 @@
     const doneCount = flasks.filter((f, idx) =>
       puzzle.recipeIdx === idx ? isRecipeComplete(puzzle, idx) : (f.length === capacity && f.every((c) => c === f[0]))
     ).length;
-    const totalGoals = puzzle.recipeIdx !== undefined ? count - 1 : count;
-    PK.progress(totalGoals > 0 ? Math.min(1, doneCount / totalGoals) : 0);
+    const totalBottles = flasks.reduce((sum, f) => sum + f.length, 0) / capacity;
+    PK.progress(totalBottles > 0 ? Math.min(1, doneCount / totalBottles) : 0);
     get('mission').textContent = puzzle.recipeIdx !== undefined
       ? `Fill Recipe Flask ${puzzle.recipeIdx + 1} & sort`
       : puzzle.measuringIdx !== undefined
