@@ -38,13 +38,13 @@
       if (paused) return;
       paused = true;
       updateInput();
-      onPause();
+      if (!pickerOpen) onPause();
     });
     api.system.onResume(() => {
       if (!paused) return;
       paused = false;
       updateInput();
-      onResume();
+      if (!pickerOpen) onResume();
       flushCloudSave();
     });
     api.game.firstFrameReady();
@@ -267,10 +267,23 @@
     stat.setAttribute('aria-label', 'Select stage');
     let picker = null;
     const onKey = (e) => {
-      if (e.key === 'Escape' && picker) {
-        e.preventDefault();
-        e.stopPropagation();
+      if (!picker) return;
+      if (e.key === 'Escape') {
         close(true);
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusables = [...picker.querySelectorAll('button:not(:disabled)')];
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !picker.contains(document.activeElement))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !picker.contains(document.activeElement))) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     const close = (restoreFocus = false) => {
@@ -288,8 +301,9 @@
       const best = getBest();
       const cur = getCurrent();
       const stars = getStars() || {};
+      const wasPaused = pickerOpen || paused;
       pickerOpen = true;
-      onPause();
+      if (!wasPaused) onPause();
       picker = el('div', 'overlay stage-overlay');
       const card = el('div', 'dialog stage-dialog');
       card.setAttribute('role', 'dialog');
