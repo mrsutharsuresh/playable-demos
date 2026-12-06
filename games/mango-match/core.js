@@ -197,6 +197,7 @@
   }
 
   function vibrate(pattern) {
+    if (hosted) return;
     try { navigator.vibrate?.(pattern); } catch {}
   }
 

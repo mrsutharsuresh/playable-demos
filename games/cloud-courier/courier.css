@@ -1,7 +1,7 @@
 .sprite { position: absolute; pointer-events: none; }
 .courier { --accent: #216cbb; --accent2: #ffb25f; }
 .courier .play-area { background: var(--sky, linear-gradient(#b8e0ff, #f1fbff)); }
-.courier .lane { height: clamp(190px, 45svh, 390px); }
+.courier .lane { height: clamp(148px, 34svh, 360px); }
 .courier .lane-column {
   border: 1px dashed #5078a0;
   padding: 0;
@@ -46,9 +46,17 @@
 .courier .runner.bank-right { transform: translate(-50%, -50%) rotate(13deg); }
 .courier [hidden] { display: none; }
 .courier .play-area .dialog { padding: clamp(12px, 3vw, 24px); }
-@media (max-width: 350px) {
-  .courier .stat { min-width: 49px; padding: 5px; }
+@media (max-width: 380px), (max-height: 620px) {
+  .courier.app { padding: 12px; gap: 8px; min-height: 100svh; }
+  .courier .brandmark { width: 40px; height: 40px; flex-basis: 40px; }
+  .courier .title { font-size: 20px; }
+  .courier .subtitle { display: none; }
+  .courier .mission { padding: 7px 10px; gap: 6px; }
+  .courier .play-area { padding: 10px; min-height: 0; }
+  .courier .lane { height: clamp(142px, 33svh, 250px); }
+  .courier .stat { min-width: 46px; padding: 4px 5px; }
   .courier .stats { gap: 4px; }
+  .courier .action, .courier .secondary { min-height: 40px; padding: 0 13px; }
 }
 @media (orientation: landscape) and (max-height: 520px) {
   .courier .play-area { grid-row: 1 / 5; }

@@ -4,7 +4,21 @@
   const kit = window.PlayableKit;
   const gameKey = 'cloud-courier';
   const routes = [16, 20, 24, 28, 32, 36, 40, 44, 48, 52];
-  // P = parcel, X = storm, B = tailwind boost+shield, W = crosswind shifting storm
+  const laneNames = ['Left', 'Center', 'Right'];
+  // Contracts per route (1-indexed): pickupAt, pickupLane, gateAt, gateLane, fragile
+  const contracts = {
+    1: { pickupAt: 6, pickupLane: 1, gateAt: 13, gateLane: 2, fragile: false },
+    2: { pickupAt: 7, pickupLane: 0, gateAt: 16, gateLane: 1, fragile: false },
+    3: { pickupAt: 8, pickupLane: 2, gateAt: 19, gateLane: 0, fragile: false },
+    4: { pickupAt: 9, pickupLane: 1, gateAt: 22, gateLane: 2, fragile: false },
+    5: { pickupAt: 10, pickupLane: 0, gateAt: 26, gateLane: 2, fragile: true },
+    6: { pickupAt: 11, pickupLane: 2, gateAt: 30, gateLane: 0, fragile: true },
+    7: { pickupAt: 12, pickupLane: 1, gateAt: 34, gateLane: 2, fragile: true },
+    8: { pickupAt: 13, pickupLane: 0, gateAt: 38, gateLane: 1, fragile: true },
+    9: { pickupAt: 14, pickupLane: 2, gateAt: 42, gateLane: 0, fragile: true },
+    10: { pickupAt: 15, pickupLane: 1, gateAt: 46, gateLane: 2, fragile: true }
+  };
+  // P = ordinary parcel, X = storm, B = tailwind boost+shield, W = crosswind shifting storm
   const patterns = [
     ['P-X', 'XP-', '-BP', 'X-P', 'PX-', '-PX'],
     ['-PX', 'PX-', 'XP-', '-BP', 'P-X', 'X-P'],
@@ -39,8 +53,11 @@
   let campaignCompleted = false;
   let distance = 0;
   let parcels = 0;
+  let bonusPoints = 0;
   let streak = 0;
-  let shieldTime = 0; // ms remaining for tailwind boost + shield
+  let peakStreak = 0;
+  let shieldTime = 0;
+  let contractState = 'none'; // 'waiting' | 'carrying' | 'delivered' | 'missed'
   let lane = 1;
   let objects = [];
   let active = false;
@@ -63,12 +80,28 @@
   function updateHud() {
     const km = Math.floor(distance);
     const target = routes[route - 1];
+    const c = contracts[route];
     level.textContent = route;
     distanceDisplay.textContent = `${km}/${target}`;
     parcelDisplay.textContent = parcels;
-    mission.textContent = shieldTime > 0
-      ? `Turbo shield! (${(shieldTime / 1000).toFixed(1)}s)`
-      : `Fly ${target} km`;
+    if (shieldTime > 0) {
+      mission.textContent = `Turbo shield! (${(shieldTime / 1000).toFixed(1)}s)`;
+    } else if (c) {
+      if (contractState === 'waiting') {
+        mission.textContent = `Contract: Pickup ${laneNames[c.pickupLane]} @ ${c.pickupAt}km`;
+      } else if (contractState === 'carrying') {
+        const tag = c.fragile ? 'Fragile → ' : 'Deliver → ';
+        mission.textContent = `${tag}Gate ${laneNames[c.gateLane]} @ ${c.gateAt}km`;
+      } else if (contractState === 'delivered') {
+        mission.textContent = `Delivered ✓ · Fly to ${target} km`;
+      } else if (contractState === 'missed') {
+        mission.textContent = 'Contract missed! Retry route';
+      } else {
+        mission.textContent = `Fly ${target} km`;
+      }
+    } else {
+      mission.textContent = `Fly ${target} km`;
+    }
     pilot.classList.toggle('shielded', shieldTime > 0);
     kit.progress(distance / target);
   }
@@ -108,23 +141,43 @@
     objects = [];
   }
 
+  function addObj(arrival, idx, kind) {
+    const storm = kind === 'X' || kind === 'W';
+    const wind = kind === 'W';
+    const boost = kind === 'B';
+    const contractPickup = kind === 'C';
+    const gate = kind === 'G';
+    const sym = storm ? 'storm' : boost ? 'boost' : contractPickup ? 'contract' : gate ? 'gate' : 'package';
+    const cls = storm ? (wind ? 'obstacle wind' : 'obstacle') : boost ? 'boost' : 'parcel';
+    const icon = createIcon(sym, cls);
+    icon.setAttribute('hidden', '');
+    icon.setAttribute('data-arrival', arrival);
+    laneButtons[idx].append(icon);
+    objects.push({ arrival, lane: idx, storm, wind, boost, contractPickup, gate, shifted: false, icon });
+  }
+
   function createCourse() {
     const pattern = patterns[route - 1];
     const offset = route % pattern.length;
+    const c = contracts[route];
     for (let arrival = 3; arrival < routes[route - 1]; arrival++) {
+      if (c && arrival === c.pickupAt) {
+        addObj(arrival, c.pickupLane, 'C');
+        continue;
+      }
+      if (c && arrival === c.gateAt) {
+        addObj(arrival, c.gateLane, 'G');
+        // Offer an optional boost in another lane on routes 7+ for meaningful risk/reward choice
+        if (route >= 7) addObj(arrival, (c.gateLane + 1) % 3, 'B');
+        continue;
+      }
+      // Keep approach 1km before contract gate storm-free
+      const stormFree = c && arrival === c.gateAt - 1;
       const row = pattern[(arrival - 3 + offset) % pattern.length];
       for (const [index, marker] of [...row].entries()) {
         if (marker === '-') continue;
-        const storm = marker === 'X' || marker === 'W';
-        const wind = marker === 'W';
-        const boost = marker === 'B';
-        const sym = storm ? 'storm' : boost ? 'boost' : 'package';
-        const cls = storm ? (wind ? 'obstacle wind' : 'obstacle') : boost ? 'boost' : 'parcel';
-        const icon = createIcon(sym, cls);
-        icon.setAttribute('hidden', '');
-        icon.setAttribute('data-arrival', arrival);
-        laneButtons[index].append(icon);
-        objects.push({ arrival, lane: index, storm, wind, boost, shifted: false, icon });
+        if (stormFree && (marker === 'X' || marker === 'W')) continue;
+        addObj(arrival, index, marker);
       }
     }
   }
@@ -165,7 +218,7 @@
     overlay.classList.remove('hidden');
   }
 
-  function finish(won) {
+  function finish(won, reason) {
     active = false;
     stopFrames();
     setControls();
@@ -174,8 +227,13 @@
       kit.fanfare(false);
       kit.shake();
       kit.vibrate([22, 30, 22]);
-      message.textContent = 'Storm hit!';
-      showDialog('Route interrupted', 'A storm cloud hit your plane. Grab golden rings for a turbo shield!', 'Retry route', start);
+      message.textContent = reason || 'Storm hit!';
+      showDialog(
+        'Route interrupted',
+        reason || 'A storm cloud hit your plane. Grab golden rings for a turbo shield!',
+        'Retry route',
+        start
+      );
     } else {
       const final = route === routes.length;
       unlockedRoute = Math.max(unlockedRoute, final ? route : route + 1);
@@ -183,9 +241,9 @@
       void kit.save(gameKey, { best: unlockedRoute, completed: campaignCompleted });
       kit.burst();
       kit.fanfare(true);
-      message.textContent = 'Checkpoint reached!';
+      message.textContent = 'Checkpoint & contract complete!';
       const stars = parcels >= 8 ? '★★★' : parcels >= 4 ? '★★☆' : '★☆☆';
-      const description = `Collected ${parcels} ${parcels === 1 ? 'parcel' : 'parcels'} on this route.`;
+      const description = `Delivered contract + ${parcels} ordinary ${parcels === 1 ? 'parcel' : 'parcels'} (peak streak ${peakStreak}).`;
       showDialog(
         final ? 'All 10 routes complete' : `Route complete ${stars}`,
         description,
@@ -209,47 +267,106 @@
     const speedFactor = shieldTime > 0 ? 1.38 : 1;
     const target = routes[route - 1];
     const nextDistance = Math.min(target, distance + (elapsed * speedFactor) / (680 - (route - 1) * 24));
+
     const crossings = objects.filter(object => object.arrival <= nextDistance);
-    for (const object of crossings) {
-      object.icon.remove();
-      if (object.lane !== lane) continue;
-      if (object.storm) {
-        if (shieldTime > 0) {
-          shieldTime = 0;
-          kit.tone(440, 0.12, 'triangle', 0.08);
-          kit.vibrate(14);
-          kit.pop(pilot, '🛡 SAVED!', '#b45309');
-          message.textContent = 'Tailwind shield absorbed the storm!';
-          continue;
+    if (crossings.length) {
+      const arrivals = [...new Set(crossings.map(o => o.arrival))].sort((a, b) => a - b);
+      for (const arr of arrivals) {
+        const rowItems = crossings.filter(o => o.arrival === arr);
+        // 1. Resolve hazards first
+        for (const obj of rowItems) {
+          if (!obj.storm || obj.lane !== lane) continue;
+          if (shieldTime > 0) {
+            shieldTime = 0;
+            const c = contracts[route];
+            if (c?.fragile && contractState === 'carrying') {
+              contractState = 'missed';
+              kit.pop(pilot, '💥 Fragile broke!', '#dc2626');
+              finish(false, 'Your shield saved the plane, but the storm impact broke your fragile cargo!');
+              return;
+            }
+            kit.tone(440, 0.12, 'triangle', 0.08);
+            kit.vibrate(14);
+            kit.pop(pilot, '🛡 SAVED!', '#b45309');
+            message.textContent = 'Tailwind shield absorbed the storm!';
+          } else {
+            distance = obj.arrival;
+            for (const o of crossings) o.icon.remove();
+            finish(false);
+            return;
+          }
         }
-        distance = object.arrival;
-        finish(false);
-        return;
+        // 2. Resolve contracts & boosts
+        for (const obj of rowItems) {
+          if (obj.contractPickup) {
+            if (obj.lane === lane) {
+              contractState = 'carrying';
+              kit.tone(620, 0.12, 'triangle', 0.08);
+              kit.vibrate(14);
+              kit.pop(pilot, '📦 Contract Aboard!', '#059669');
+              message.textContent = `Contract aboard! Deliver to ${laneNames[contracts[route].gateLane]} gate.`;
+            } else {
+              contractState = 'missed';
+              for (const o of crossings) o.icon.remove();
+              finish(false, 'You flew past the contract pickup lane!');
+              return;
+            }
+          } else if (obj.gate) {
+            if (obj.lane === lane && contractState === 'carrying') {
+              contractState = 'delivered';
+              bonusPoints += 5;
+              kit.tone(760, 0.14, 'triangle', 0.08);
+              kit.vibrate(14);
+              kit.pop(pilot, '✓ DELIVERED!', '#059669');
+              message.textContent = 'Contract delivered! Finish the route!';
+            } else {
+              contractState = 'missed';
+              for (const o of crossings) o.icon.remove();
+              finish(false, 'You missed the delivery gate!');
+              return;
+            }
+          } else if (obj.boost && obj.lane === lane) {
+            shieldTime = 2800;
+            bonusPoints += 2;
+            kit.tone(740, 0.12, 'triangle', 0.07);
+            kit.vibrate(14);
+            kit.pop(pilot, '⚡ TURBO SHIELD!', '#b45309');
+            message.textContent = 'Turbo shield active!';
+          }
+        }
+        // 3. Resolve ordinary parcels per arrival row (boost-only/empty rows are neutral)
+        const ordinary = rowItems.filter(o => !o.storm && !o.boost && !o.contractPickup && !o.gate);
+        if (ordinary.length) {
+          const picked = ordinary.some(o => o.lane === lane);
+          if (picked) {
+            parcels++;
+            streak++;
+            if (streak > peakStreak) peakStreak = streak;
+            if (streak >= 3) bonusPoints++;
+            kit.tone(520 + Math.min(streak, 6) * 40, 0.08, 'sine', 0.06);
+            kit.vibrate(8);
+            kit.pop(pilot, streak >= 3 ? `🔥 Streak x${streak}` : '+1 📦', '#1d4ed8');
+            message.textContent = streak >= 3 ? `Parcel streak x${streak}!` : 'Parcel collected!';
+          } else {
+            streak = 0;
+          }
+        }
       }
-      if (object.boost) {
-        shieldTime = 2800;
-        parcels += 2;
-        kit.tone(740, 0.12, 'triangle', 0.07);
-        kit.vibrate(14);
-        kit.pop(pilot, '⚡ TURBO +2!', '#b45309');
-        message.textContent = 'Turbo shield active! (+2 parcels)';
-      } else {
-        streak++;
-        const bonus = streak >= 3 ? 2 : 1;
-        parcels += bonus;
-        kit.tone(520 + Math.min(streak, 6) * 40, 0.08, 'sine', 0.06);
-        kit.vibrate(8);
-        kit.pop(pilot, bonus > 1 ? `🔥 x${streak} (+2)` : '+1 📦', '#1d4ed8');
-        message.textContent = bonus > 1 ? `Parcel streak x${streak}! (+2)` : 'Parcel collected!';
-      }
+      for (const object of crossings) object.icon.remove();
+      objects = objects.filter(object => object.arrival > nextDistance);
     }
-    if (crossings.length) objects = objects.filter(object => object.arrival > nextDistance);
+
     const hudChanged = crossings.length > 0 || prevShield !== (shieldTime > 0) || shieldTime > 0 || Math.floor(distance) !== Math.floor(nextDistance);
     distance = nextDistance;
     if (hudChanged) updateHud();
     updateCourse();
-    if (distance >= target) finish(true);
-    else runFrames();
+    if (distance >= target) {
+      const c = contracts[route];
+      if (c && contractState !== 'delivered') finish(false, 'Reached checkpoint without completing the contract delivery.');
+      else finish(true);
+    } else {
+      runFrames();
+    }
   }
 
   function start() {
@@ -258,13 +375,17 @@
     clearObjects();
     distance = 0;
     parcels = 0;
+    bonusPoints = 0;
     streak = 0;
+    peakStreak = 0;
     shieldTime = 0;
+    contractState = contracts[route] ? 'waiting' : 'none';
     active = true;
     overlay.classList.add('hidden');
-    message.textContent = route >= 4
-      ? 'Watch for drifting crosswind storms & grab boost rings!'
-      : 'Collect parcels, grab boost rings, and dodge storms.';
+    const c = contracts[route];
+    message.textContent = c
+      ? `Pick up contract in ${laneNames[c.pickupLane]} @ ${c.pickupAt}km${c.fragile ? ' (Fragile!)' : ''}.`
+      : 'Collect parcels and dodge storms.';
     const skies = [
       'linear-gradient(#b8e0ff, #f1fbff)',
       'linear-gradient(#ffe0b5, #fff3e0)',
@@ -280,23 +401,30 @@
     runFrames();
   }
 
-  for (const [index, button] of laneButtons.entries()) button.addEventListener('click', () => steer(index));
+  let swipeX = null;
+  let didSwipe = false;
+  for (const [index, button] of laneButtons.entries()) {
+    button.addEventListener('click', () => {
+      if (didSwipe) { didSwipe = false; return; }
+      steer(index);
+    });
+  }
   leftButton.addEventListener('click', () => steer(lane - 1));
   rightButton.addEventListener('click', () => steer(lane + 1));
   restartButton.addEventListener('click', start);
 
-  // Horizontal swipe steering on flight lanes
-  let swipeX = null;
-  course.addEventListener('pointerdown', (e) => { if (active && !kit.isPaused()) swipeX = e.clientX; });
+  course.addEventListener('pointerdown', (e) => { if (active && !kit.isPaused()) { swipeX = e.clientX; didSwipe = false; } });
   course.addEventListener('pointermove', (e) => {
     if (swipeX === null || !active || kit.isPaused()) return;
     const dx = e.clientX - swipeX;
     if (Math.abs(dx) < 24) return;
     swipeX = null;
+    didSwipe = true;
     steer(lane + (dx > 0 ? 1 : -1));
   });
   window.addEventListener('pointerup', () => { swipeX = null; });
-  window.addEventListener('pointercancel', () => { swipeX = null; });
+  window.addEventListener('pointercancel', () => { swipeX = null; didSwipe = false; });
+
   document.addEventListener('keydown', event => {
     if (!active || kit.isPaused()) return;
     const key = event.key.toLowerCase();
@@ -323,14 +451,14 @@
     setLane(1);
     updateHud();
     if (campaignCompleted) {
-      showDialog('All 10 routes complete', 'Your campaign is saved. Fly the routes again to collect more parcels.', 'Replay from route 1', () => {
+      showDialog('All 10 routes complete', 'Your campaign is saved. Fly the routes again to complete contracts and collect parcels.', 'Replay from route 1', () => {
         route = 1;
         start();
       });
     } else {
       showDialog(
         'Ready, pilot?',
-        'Dodge storm clouds (some drift in crosswinds!), collect parcels, and grab golden rings for a turbo shield.',
+        'Pick up the green contract parcel, deliver it through the marked gate, and dodge storm clouds.',
         route === 1 ? 'Start flying' : 'Continue flying',
         start
       );

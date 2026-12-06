@@ -9,18 +9,18 @@
   const message = get('message');
   const key = 'number-bloom';
   const size = 5;
-  // -1 = garden stone (clears when adjacent group merges)
+  // -1 = garden stone (clears when adjacent group merges); beds = fixed irrigation cell indices
   const missions = [
-    { target: 32, limit: 10, tiles: [0,0,0,0,0, 0,8,0,0,8, 0,4,4,0,4, 0,8,8,0,4, 8,8,4,4,4] },
-    { target: 32, limit: 10, tiles: [0,0,0,0,0, 0,8,0,0,4, 4,8,0,2,2, 2,4,0,2,16, 8,8,2,8,2] },
-    { target: 64, limit: 11, tiles: [0,0,8,0,0, 0,8,8,4,0, 0,4,8,4,4, 16,8,8,16,4, 16,16,4,8,16] },
-    { target: 64, limit: 9, tiles: [0,8,8,0,0, 0,16,8,0,32, 0,16,4,4,8, 8,4,8,4,8, 8,32,4,4,8] },
-    { target: 128, limit: 12, tiles: [8,8,0,0,0, 32,32,-1,0,4, 4,8,0,32,16, 32,4,8,16,32, 8,8,8,64,4] },
-    { target: 128, limit: 11, tiles: [0,0,4,0,16, 0,8,16,8,8, 0,16,-1,8,16, 16,16,8,4,16, 4,4,16,32,16] },
-    { target: 256, limit: 12, tiles: [32,8,0,16,0, 8,64,-1,32,128, 32,64,0,8,64, 64,32,-1,32,128, 8,64,16,16,32] },
-    { target: 256, limit: 11, tiles: [8,32,8,0,0, 16,16,8,8,0, 32,8,-1,64,16, 32,32,8,32,64, 8,32,8,64,32] },
-    { target: 512, limit: 11, tiles: [16,16,0,16,16, 64,128,-1,16,32, 32,128,-1,32,256, 64,32,16,128,32, 16,128,32,32,16] },
-    { target: 512, limit: 11, tiles: [64,0,8,0,8, 64,32,256,32,16, 16,32,64,64,16, 8,16,-1,16,8, 16,64,8,128,64] }
+    { target: 32, limit: 10, beds: [17], tiles: [0,0,0,0,0, 0,0,0,0,0, 0,4,4,0,0, 0,8,0,8,0, 8,8,16,8,8] },
+    { target: 32, limit: 10, beds: [], tiles: [0,0,0,0,0, 0,8,0,0,4, 4,8,0,2,2, 2,4,0,2,16, 8,8,2,8,2] },
+    { target: 64, limit: 11, beds: [12], tiles: [0,0,8,0,0, 0,8,8,4,0, 0,4,8,4,4, 16,8,8,16,4, 16,16,4,8,16] },
+    { target: 64, limit: 9, beds: [], tiles: [0,8,8,0,0, 0,16,8,0,32, 0,16,4,4,8, 8,4,8,4,8, 8,32,4,4,8] },
+    { target: 128, limit: 12, beds: [11], tiles: [8,8,0,0,0, 32,32,-1,0,4, 4,8,0,32,16, 32,4,8,16,32, 8,8,8,64,4] },
+    { target: 128, limit: 11, beds: [], tiles: [0,0,4,0,16, 0,8,16,8,8, 0,16,-1,8,16, 16,16,8,4,16, 4,4,16,32,16] },
+    { target: 256, limit: 12, beds: [11, 21], tiles: [32,8,0,16,0, 8,64,-1,32,128, 32,64,0,8,64, 64,32,-1,32,128, 8,64,16,16,32] },
+    { target: 256, limit: 11, beds: [], tiles: [8,32,8,0,0, 16,16,8,8,0, 32,8,-1,64,16, 32,32,8,32,64, 8,32,8,64,32] },
+    { target: 512, limit: 11, beds: [7, 17], tiles: [16,16,0,16,16, 64,128,-1,16,32, 32,128,-1,32,256, 64,32,16,128,32, 16,128,32,32,16] },
+    { target: 512, limit: 11, beds: [], tiles: [64,0,8,0,8, 64,32,256,32,16, 16,32,64,64,16, 8,16,32,16,8, 16,64,8,128,64] }
   ];
   const palette = {
     2: '#dff5cd', 4: '#b8e6a0', 8: '#8dd588', 16: '#6dc9a1',
@@ -41,6 +41,8 @@
   let best = 1;
   let completed = false;
   let grid = [];
+  let beds = new Set();
+  let wetBeds = new Set();
   let moves = 0;
   let locked = true;
   let dialogAction;
@@ -88,36 +90,56 @@
     }
   }
 
+  function goalsMet() {
+    const mission = missions[level - 1];
+    const maxTile = Math.max(0, ...grid);
+    return maxTile >= mission.target && wetBeds.size >= beds.size;
+  }
+
   function paint() {
     const mission = missions[level - 1];
     cells.forEach((cell, index) => {
       const value = grid[index];
       const isStone = value === -1;
+      const isBed = beds.has(index);
+      const isWet = wetBeds.has(index);
       cell.classList.toggle('empty', value === 0);
       cell.classList.toggle('stone', isStone);
+      cell.classList.toggle('bed', isBed);
+      cell.classList.toggle('wet', isWet);
       cell.textContent = isStone ? '🪨' : value || '';
       cell.style.background = isStone ? '' : (palette[value] || '');
+      const bedLabel = isBed ? (isWet ? ', wet bed' : ', dry bed') : '';
       cell.setAttribute('aria-label', isStone
-        ? 'Garden stone, cell ' + (index + 1)
-        : (value ? 'Number ' + value + ', cell ' + (index + 1) : 'Empty cell ' + (index + 1)));
+        ? 'Garden stone, cell ' + (index + 1) + bedLabel
+        : (value ? 'Number ' + value + bedLabel + ', cell ' + (index + 1) : 'Empty cell ' + (index + 1) + bedLabel));
     });
     get('level').textContent = level;
     get('moves').textContent = mission.limit - moves;
     get('target').textContent = mission.target;
-    get('mission').textContent = 'Grow one tile to ' + mission.target;
+    get('mission').textContent = beds.size > 0
+      ? `Grow ${mission.target} & water ${beds.size} bed${beds.size > 1 ? 's' : ''} (${wetBeds.size}/${beds.size})`
+      : 'Grow one tile to ' + mission.target;
     const maxTile = Math.max(1, ...grid.filter((v) => v > 0));
-    kit.progress(Math.log2(maxTile) / Math.log2(mission.target));
+    const tileRatio = Math.min(1, Math.log2(maxTile) / Math.log2(mission.target));
+    const bedRatio = beds.size > 0 ? wetBeds.size / beds.size : 1;
+    kit.progress((tileRatio + bedRatio) / 2);
   }
 
   function startMission() {
-    grid = missions[level - 1].tiles.slice();
+    const mission = missions[level - 1];
+    grid = mission.tiles.slice();
+    beds = new Set(mission.beds || []);
+    wetBeds = new Set();
     moves = 0;
     locked = false;
     dialogAction = undefined;
     overlay.classList.add('hidden');
     board.inert = false;
     get('restart').disabled = false;
-    message.textContent = 'Merge 4+ tiles at once for a 4x Super Bloom!';
+    message.textContent = beds.size > 0
+      ? 'Merge beside a 💧 bed to water it! Merge 4+ for 4x Super Bloom.'
+      : (level === 2 ? 'Merge 4+ tiles at once for a 4x Super Bloom!' : 'Choose where the new tile will grow.');
     paint();
   }
 
@@ -137,7 +159,7 @@
     const stars = win ? (leftMoves >= 3 ? '★★★' : leftMoves >= 1 ? '★★☆' : '★☆☆') : '';
     get('dialog-title').textContent = win ? (final ? 'Garden complete!' : `A new bloom! ${stars}`) : 'Try the garden again';
     get('dialog-copy').textContent = win
-      ? (final ? 'You completed all 10 garden missions.' : 'You grew a ' + missions[level - 1].target + ' tile!')
+      ? (final ? 'You completed all 10 garden missions.' : 'You grew a ' + missions[level - 1].target + ' tile.')
       : reason;
     dialogButton.textContent = win ? (final ? 'Play again' : 'Next garden') : 'Try again';
     dialogAction = () => {
@@ -159,6 +181,14 @@
       message.textContent = 'Choose a tile touching another tile with the same number.';
       return;
     }
+    // Water any unwetted bed orthogonally adjacent to the tapped anchor before gravity
+    let wateredNow = 0;
+    for (const n of neighbors[index]) {
+      if (beds.has(n) && !wetBeds.has(n)) {
+        wetBeds.add(n);
+        wateredNow++;
+      }
+    }
     const superBloom = group.length >= 4;
     const value = Math.min(1024, grid[index] * (superBloom ? 4 : 2));
     let stonesCleared = 0;
@@ -177,16 +207,22 @@
     const pitch = 320 + Math.min(10, Math.log2(value)) * 45;
     kit.tone(pitch, superBloom ? 0.14 : 0.09, superBloom ? 'triangle' : 'sine', 0.07);
     kit.vibrate(superBloom ? [14, 20, 14] : 10);
-    kit.pop(cells[index], superBloom ? `🌸 4x ${value}!` : `+${value}`, superBloom ? '#b45309' : '#15803d');
+    kit.pop(
+      cells[index],
+      wateredNow > 0 ? `💧 Watered! +${value}` : (superBloom ? `🌸 4x ${value}!` : `+${value}`),
+      wateredNow > 0 ? '#0284c7' : (superBloom ? '#b45309' : '#15803d')
+    );
     if (superBloom) kit.shake();
     message.textContent = superBloom
       ? `Super Bloom! ${group.length} tiles jumped 4x to ${value}!`
-      : stonesCleared > 0
-        ? `Merged into ${value} & cleared ${stonesCleared} stone${stonesCleared > 1 ? 's' : ''}!`
-        : `${group.length} tiles merged into ${value}.`;
+      : wateredNow > 0
+        ? `Watered ${wateredNow} bed & merged into ${value}!`
+        : stonesCleared > 0
+          ? `Merged into ${value} & cleared ${stonesCleared} stone${stonesCleared > 1 ? 's' : ''}!`
+          : `${group.length} tiles merged into ${value}.`;
     paint();
     const mission = missions[level - 1];
-    if (value >= mission.target) finish(true);
+    if (goalsMet()) finish(true);
     else if (moves >= mission.limit) finish(false, 'You ran out of moves. Try a different order.');
     else if (!hasMove()) finish(false, 'No matching neighbors remain. Try merging in a different spot.');
   }

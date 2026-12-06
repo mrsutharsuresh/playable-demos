@@ -4,19 +4,24 @@
   const PK = window.PlayableKit;
   const get = (id) => document.getElementById(id);
   const board = get('board');
+  const crateBar = get('crate-bar');
   const size = 6;
   const fruit = ['🥭', '🍓', '🍊', '🍇', '🍐'];
   const fruitNames = ['Mango', 'Strawberry', 'Orange', 'Grapes', 'Pear'];
   const colors = ['#ffdf79', '#ff9bab', '#ffb26b', '#c4a7ef', '#9edcae'];
-  const goals = [180, 250, 340, 440, 540, 640, 760, 880, 1020, 1200];
-  const limits = [7, 7, 9, 11, 12, 15, 16, 20, 21, 24];
-  const iceLayouts = {
-    4: [14, 15, 20, 21],
-    6: [7, 10, 25, 28],
-    8: [8, 9, 14, 15, 20, 21, 26, 27],
-    9: [1, 4, 13, 16, 19, 22, 31, 34],
-    10: [0, 5, 7, 10, 14, 15, 20, 21, 25, 28, 30, 35]
-  };
+  // Per-stage config: goal, limit, frost indices, frostRequired flag, ordered crate slots
+  const stages = [
+    { goal: 120, limit: 7, ice: [], frostRequired: false, crate: [0, 2] }, // 1: Ordered crate tutorial (Mango -> Orange)
+    { goal: 360, limit: 8, ice: [], frostRequired: false, crate: [] }, // 2: Cascade scoring (cannot clear in 1 swap)
+    { goal: 340, limit: 9, ice: [], frostRequired: false, crate: [] }, // 3: Juicer Bolt tutorial
+    { goal: 440, limit: 11, ice: [14, 15, 20, 21], frostRequired: true, crate: [] }, // 4: Frost goal
+    { goal: 520, limit: 12, ice: [], frostRequired: false, crate: [0, 1, 2] }, // 5: 3-slot crate
+    { goal: 620, limit: 15, ice: [7, 10, 25, 28], frostRequired: true, crate: [] }, // 6: Frost goal
+    { goal: 720, limit: 16, ice: [], frostRequired: false, crate: [3, 4, 0, 1] }, // 7: 4-slot crate
+    { goal: 840, limit: 20, ice: [8, 9, 14, 15, 20, 21, 26, 27], frostRequired: true, crate: [] }, // 8: Dense frost
+    { goal: 960, limit: 21, ice: [1, 4, 13, 16, 19, 22, 31, 34], frostRequired: true, crate: [0, 2, 4] }, // 9: Frost + Crate
+    { goal: 1100, limit: 24, ice: [0, 5, 7, 10, 14, 15, 20, 21, 25, 28, 30, 35], frostRequired: true, crate: [0, 2, 1, 3] } // 10: Grand finale
+  ];
   const saveKey = 'mango-match';
 
   let level = 1;
@@ -26,8 +31,9 @@
   let moves = 0;
   let seed = 0;
   let grid = [];
-  let special = []; // 0 = normal, 1 = row/col juicer bolt, 2 = sun mango (clears all of swapped color)
+  let special = []; // 0 = normal, 1 = row/col juicer bolt, 2 = sun mango
   let ice = [];
+  let crateProgress = 0;
   let selected = -1;
   let locked = true;
   const cells = [];
@@ -41,34 +47,46 @@
   }
 
   function findMatchGroups() {
-    const horiz = new Set();
-    const vert = new Set();
+    const horizRuns = [];
+    const vertRuns = [];
     const hits = new Set();
     for (let row = 0; row < size; row++) {
-      for (let col = 0; col < size; col++) {
-        const index = row * size + col;
-        const value = grid[index];
-        if (col < size - 2 && grid[index + 1] === value && grid[index + 2] === value) {
-          let len = 0;
-          for (let x = col; x < size && grid[row * size + x] === value; x++) {
-            horiz.add(row * size + x);
-            hits.add(row * size + x);
-            len++;
+      let col = 0;
+      while (col < size) {
+        const value = grid[row * size + col];
+        let end = col + 1;
+        while (end < size && grid[row * size + end] === value) end++;
+        if (end - col >= 3) {
+          const run = [];
+          for (let c = col; c < end; c++) {
+            const idx = row * size + c;
+            run.push(idx);
+            hits.add(idx);
           }
-          if (len >= 4) horiz.add(-(index + 1)); // marker for 4+ horiz
+          horizRuns.push(run);
         }
-        if (row < size - 2 && grid[index + size] === value && grid[index + 2 * size] === value) {
-          let len = 0;
-          for (let y = row; y < size && grid[y * size + col] === value; y++) {
-            vert.add(y * size + col);
-            hits.add(y * size + col);
-            len++;
-          }
-          if (len >= 4) vert.add(-(index + 1)); // marker for 4+ vert
-        }
+        col = end;
       }
     }
-    return { hits, horiz, vert };
+    for (let col = 0; col < size; col++) {
+      let row = 0;
+      while (row < size) {
+        const value = grid[row * size + col];
+        let end = row + 1;
+        while (end < size && grid[end * size + col] === value) end++;
+        if (end - row >= 3) {
+          const run = [];
+          for (let r = row; r < end; r++) {
+            const idx = r * size + col;
+            run.push(idx);
+            hits.add(idx);
+          }
+          vertRuns.push(run);
+        }
+        row = end;
+      }
+    }
+    return { hits, horizRuns, vertRuns };
   }
 
   function swap(first, second) {
@@ -76,40 +94,103 @@
     [special[first], special[second]] = [special[second], special[first]];
   }
 
+  // Unified legal-swap predicate used by both choose() and hasSwap()
+  function isLegalSwap(a, b) {
+    if (a < 0 || b < 0 || a >= grid.length || b >= grid.length) return false;
+    const dist = Math.abs(rowOf(a) - rowOf(b)) + Math.abs(colOf(a) - colOf(b));
+    if (dist !== 1) return false;
+    if (ice[a] > 0 || ice[b] > 0) return false;
+    if (special[a] === 2 || special[b] === 2) return true;
+    if (grid[a] === grid[b]) return false;
+    swap(a, b);
+    const valid = findMatchGroups().hits.size > 0;
+    swap(a, b);
+    return valid;
+  }
+
   function hasSwap() {
     for (let index = 0; index < grid.length; index++) {
-      const neighbors = [];
-      if (colOf(index) < size - 1) neighbors.push(index + 1);
-      if (rowOf(index) < size - 1) neighbors.push(index + size);
-      for (const neighbor of neighbors) {
-        if (special[index] === 2 || special[neighbor] === 2) return true;
-        if (grid[index] === grid[neighbor]) continue;
-        swap(index, neighbor);
-        const valid = findMatchGroups().hits.size > 0;
-        swap(index, neighbor);
-        if (valid) return true;
-      }
+      if (colOf(index) < size - 1 && isLegalSwap(index, index + 1)) return true;
+      if (rowOf(index) < size - 1 && isLegalSwap(index, index + size)) return true;
     }
     return false;
   }
 
-  function makeBoard() {
-    for (let attempt = 0; attempt < 32; attempt++) {
-      grid = [];
-      special = Array(size * size).fill(0);
-      for (let i = 0; i < size * size; i++) {
-        const horizontal = colOf(i) >= 2 && grid[i - 1] === grid[i - 2] ? grid[i - 1] : -1;
-        const vertical = rowOf(i) >= 2 && grid[i - size] === grid[i - 2 * size] ? grid[i - size] : -1;
-        let next = drawFruit();
-        while (next === horizontal || next === vertical) next = (next + 1) % fruit.length;
-        grid.push(next);
+  function makeBoard(preserveIce = false) {
+    for (let attempt = 0; attempt < 48; attempt++) {
+      if (!preserveIce || grid.length !== size * size) {
+        grid = [];
+        special = Array(size * size).fill(0);
+        for (let i = 0; i < size * size; i++) {
+          const horizontal = colOf(i) >= 2 && grid[i - 1] === grid[i - 2] ? grid[i - 1] : -1;
+          const vertical = rowOf(i) >= 2 && grid[i - size] === grid[i - 2 * size] ? grid[i - size] : -1;
+          let next = drawFruit();
+          while (next === horizontal || next === vertical) next = (next + 1) % fruit.length;
+          grid.push(next);
+        }
+      } else {
+        // Reshuffle only unfrosted movable fruit, keeping frosted tiles fixed
+        const movable = [];
+        for (let i = 0; i < size * size; i++) {
+          if (ice[i] === 0) movable.push(i);
+        }
+        for (let k = movable.length - 1; k > 0; k--) {
+          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+          const j = Math.floor((seed / 4294967296) * (k + 1));
+          swap(movable[k], movable[j]);
+        }
+        // Break any accidental starting matches on movable cells
+        for (let pass = 0; pass < 3 && findMatchGroups().hits.size > 0; pass++) {
+          for (const i of movable) {
+            const h = colOf(i) >= 2 && grid[i - 1] === grid[i - 2] ? grid[i - 1] : -1;
+            const v = rowOf(i) >= 2 && grid[i - size] === grid[i - 2 * size] ? grid[i - size] : -1;
+            if (grid[i] === h || grid[i] === v) {
+              grid[i] = (grid[i] + 1) % fruit.length;
+              if (grid[i] === h || grid[i] === v) grid[i] = (grid[i] + 1) % fruit.length;
+            }
+          }
+        }
       }
-      if (hasSwap()) return;
+      if (!findMatchGroups().hits.size && hasSwap()) return true;
     }
-    grid = Array.from({ length: size * size }, (_, index) => (rowOf(index) * 2 + colOf(index)) % fruit.length);
-    special = Array(size * size).fill(0);
-    grid[2] = 0;
-    grid[size + 1] = 0;
+    if (!preserveIce) {
+      grid = Array.from({ length: size * size }, (_, index) => (rowOf(index) * 2 + colOf(index)) % fruit.length);
+      special = Array(size * size).fill(0);
+      grid[2] = 0;
+      grid[size + 1] = 0;
+      return !findMatchGroups().hits.size && hasSwap();
+    }
+    return false;
+  }
+
+  function detectSpecialCreation(group, swapPair) {
+    // Check true intersections (shared cell of same fruit in both horizRuns and vertRuns)
+    for (const hr of group.horizRuns) {
+      for (const vr of group.vertRuns) {
+        const shared = hr.find((idx) => vr.includes(idx));
+        if (shared !== undefined && grid[hr[0]] === grid[vr[0]]) {
+          return { idx: shared, type: 2 };
+        }
+      }
+    }
+    // Check 5+ in a single straight run
+    const allRuns = [...group.horizRuns, ...group.vertRuns];
+    const fiveRun = allRuns.find((r) => r.length >= 5);
+    if (fiveRun) {
+      const idx = swapPair && fiveRun.includes(swapPair[1]) ? swapPair[1]
+        : swapPair && fiveRun.includes(swapPair[0]) ? swapPair[0]
+        : fiveRun[0];
+      return { idx, type: 2 };
+    }
+    // Check 4 in a single straight run
+    const fourRun = allRuns.find((r) => r.length === 4);
+    if (fourRun) {
+      const idx = swapPair && fourRun.includes(swapPair[1]) ? swapPair[1]
+        : swapPair && fourRun.includes(swapPair[0]) ? swapPair[0]
+        : fourRun[0];
+      return { idx, type: 1 };
+    }
+    return null;
   }
 
   function expandSpecials(hits) {
@@ -161,46 +242,54 @@
     return cracked;
   }
 
+  function creditCrate(clearedIndices) {
+    const crate = stages[level - 1].crate;
+    if (!crate.length || crateProgress >= crate.length) return 0;
+    let filled = 0;
+    // Scan cleared tiles in deterministic row-major order; at most once per tile
+    const ordered = [...clearedIndices].sort((a, b) => a - b);
+    for (const idx of ordered) {
+      if (crateProgress >= crate.length) break;
+      if (grid[idx] === crate[crateProgress]) {
+        crateProgress++;
+        filled++;
+      }
+    }
+    return filled;
+  }
+
   function settle(swapPair = null, forcedHits = null) {
+    const scoreBefore = score;
     let cascades = 0;
-    let totalCleared = 0;
     let spawnedSpecial = 0;
     let crackedCount = 0;
+    let crateFilled = 0;
 
-    let group = forcedHits ? { hits: forcedHits, horiz: new Set(), vert: new Set() } : findMatchGroups();
+    let group = forcedHits
+      ? { hits: forcedHits, horizRuns: [], vertRuns: [] }
+      : findMatchGroups();
+
     while (group.hits.size && cascades < 24) {
       cascades++;
-      // Determine if this wave spawns a power-up at the swap target
-      let spawnIdx = -1;
-      let spawnType = 0;
-      let spawnColor = 0;
+      let spawn = null;
       if (cascades === 1 && !forcedHits) {
-        const hasCross = [...group.hits].some((i) => group.horiz.has(i) && group.vert.has(i));
-        const hasFive = group.hits.size >= 5;
-        const hasFour = [...group.horiz, ...group.vert].some((v) => v < 0);
-        if (hasCross || hasFive) spawnType = 2;
-        else if (hasFour) spawnType = 1;
-        if (spawnType > 0) {
-          spawnIdx = swapPair && group.hits.has(swapPair[1]) ? swapPair[1]
-            : swapPair && group.hits.has(swapPair[0]) ? swapPair[0]
-            : [...group.hits][0];
-          spawnColor = grid[spawnIdx];
-          spawnedSpecial = spawnType;
-        }
+        spawn = detectSpecialCreation(group, swapPair);
+        if (spawn) spawnedSpecial = spawn.type;
       }
 
       const cleared = expandSpecials(group.hits);
-      if (spawnIdx >= 0) cleared.delete(spawnIdx);
-      crackedCount += crackIce(cleared);
+      const spawnColor = spawn ? grid[spawn.idx] : 0;
+      if (spawn) cleared.delete(spawn.idx);
 
-      const points = cleared.size * 10 * cascades + (spawnType ? 25 : 0);
-      score += points;
-      totalCleared += cleared.size;
+      crackedCount += crackIce(cleared);
+      crateFilled += creditCrate(cleared);
+
+      score += cleared.size * 10 * cascades + (spawn ? 25 : 0);
       PK.tone(420 + cascades * 95, 0.1, cascades > 1 ? 'triangle' : 'sine', 0.08);
 
-      if (spawnIdx >= 0) {
-        grid[spawnIdx] = spawnColor;
-        special[spawnIdx] = spawnType;
+      if (spawn) {
+        grid[spawn.idx] = spawnColor;
+        special[spawn.idx] = spawn.type;
       }
 
       for (let col = 0; col < size; col++) {
@@ -219,36 +308,74 @@
       group = findMatchGroups();
     }
 
+    const delta = score - scoreBefore;
     if (group.hits.size || !hasSwap()) {
-      makeBoard();
-      return 'Orchard reshuffled for a fresh match!';
+      const ok = makeBoard(true);
+      if (!ok) {
+        return { text: 'No swaps left — tap Recover Board (no move cost).', delta, spawnedSpecial, cascades, crackedCount, crateFilled, deadlocked: true };
+      }
+      return { text: `Orchard reshuffled! (+${delta})`, delta, spawnedSpecial, cascades, crackedCount, crateFilled, deadlocked: false };
     }
-    if (spawnedSpecial === 2) return 'Sun Mango forged! Swap it with any fruit.';
-    if (spawnedSpecial === 1) return 'Juicer Bolt forged! Match it to blast row & column.';
-    if (cascades > 1) return `${cascades}x Cascade! (+${totalCleared * 10 * cascades} pts)`;
-    if (crackedCount > 0) return `Cracked ${crackedCount} frost tile${crackedCount > 1 ? 's' : ''}!`;
-    return 'Nice match!';
+    if (spawnedSpecial === 2) return { text: `Sun Mango forged! (+${delta})`, delta, spawnedSpecial, cascades, crackedCount, crateFilled, deadlocked: false };
+    if (spawnedSpecial === 1) return { text: `Juicer Bolt forged! (+${delta})`, delta, spawnedSpecial, cascades, crackedCount, crateFilled, deadlocked: false };
+    if (crateFilled > 0) return { text: `Packed ${crateFilled} crate slot${crateFilled > 1 ? 's' : ''}! (+${delta})`, delta, spawnedSpecial, cascades, crackedCount, crateFilled, deadlocked: false };
+    if (cascades > 1) return { text: `${cascades}x Cascade! (+${delta})`, delta, spawnedSpecial, cascades, crackedCount, crateFilled, deadlocked: false };
+    if (crackedCount > 0) return { text: `Cracked ${crackedCount} frost! (+${delta})`, delta, spawnedSpecial, cascades, crackedCount, crateFilled, deadlocked: false };
+    return { text: `Nice match! (+${delta})`, delta, spawnedSpecial, cascades, crackedCount, crateFilled, deadlocked: false };
   }
 
-  function feedback(anchorIdx, msg) {
+  function feedback(anchorIdx, res) {
     const anchor = anchorIdx >= 0 ? cells[anchorIdx] : null;
-    if (msg.includes('Sun Mango') || msg.includes('Juicer Bolt')) {
+    if (res.spawnedSpecial) {
       PK.shake();
       PK.vibrate([14, 24, 14]);
-      PK.pop(anchor, msg.includes('Sun Mango') ? '🌟 SUN MANGO!' : '⚡ BOLT!', '#c2410c');
-    } else if (msg.includes('Cascade')) {
-      PK.vibrate(14);
-      PK.pop(anchor, msg.split('!')[0] + '!', '#d97706');
-    } else if (msg.includes('frost')) {
+      PK.pop(anchor, res.spawnedSpecial === 2 ? '🌟 SUN MANGO!' : '⚡ BOLT!', '#c2410c');
+    } else if (res.crateFilled > 0) {
       PK.vibrate(12);
-      PK.pop(anchor, '❄ Cracked!', '#0284c7');
+      PK.pop(anchor, `📦 +${res.delta}`, '#b45309');
+    } else if (res.cascades > 1) {
+      PK.vibrate(14);
+      PK.pop(anchor, `${res.cascades}x +${res.delta}`, '#d97706');
+    } else if (res.crackedCount > 0) {
+      PK.vibrate(12);
+      PK.pop(anchor, `❄ +${res.delta}`, '#0284c7');
     } else {
       PK.vibrate(10);
-      PK.pop(anchor, '+30', '#15803d');
+      PK.pop(anchor, `+${res.delta}`, '#15803d');
     }
+  }
+
+  function frostRemaining() {
+    return ice.reduce((a, b) => a + b, 0);
+  }
+
+  function isStageWon() {
+    const st = stages[level - 1];
+    return score >= st.goal && (!st.frostRequired || frostRemaining() === 0) && crateProgress >= st.crate.length;
+  }
+
+  function renderCrate() {
+    const crate = stages[level - 1].crate;
+    if (!crate.length) {
+      crateBar.classList.add('hidden');
+      crateBar.replaceChildren();
+      return;
+    }
+    crateBar.classList.remove('hidden');
+    const nodes = [PK.el('span', 'crate-label', 'Crate:')];
+    crate.forEach((fIdx, i) => {
+      const done = i < crateProgress;
+      const next = i === crateProgress;
+      const slot = PK.el('span', 'crate-slot' + (done ? ' done' : next ? ' next' : ''), done ? '✓' : fruit[fIdx]);
+      slot.setAttribute('aria-label', `${fruitNames[fIdx]} slot ${i + 1}${done ? ', packed' : next ? ', next' : ''}`);
+      nodes.push(slot);
+    });
+    crateBar.replaceChildren(...nodes);
   }
 
   function render() {
+    const st = stages[level - 1];
+    const frostLeft = frostRemaining();
     cells.forEach((cell, index) => {
       const type = grid[index];
       const sp = special[index];
@@ -263,36 +390,62 @@
       cell.setAttribute('aria-pressed', String(index === selected));
       cell.classList.toggle('selected', index === selected);
     });
+    renderCrate();
     get('level').textContent = level;
-    get('moves').textContent = limits[level - 1] - moves;
+    get('moves').textContent = st.limit - moves;
     get('score').textContent = score;
-    const frostLeft = ice.reduce((a, b) => a + b, 0);
-    get('mission').textContent = frostLeft > 0
-      ? `Score ${goals[level - 1]} (${frostLeft} ❄)`
-      : `Score ${goals[level - 1]} points`;
-    PK.progress(score / goals[level - 1]);
+    const parts = [`Score ${st.goal}`];
+    if (st.frostRequired && frostLeft > 0) parts.push(`clear ${frostLeft} frost`);
+    if (st.crate.length && crateProgress < st.crate.length) parts.push(`pack ${st.crate.length - crateProgress} crate`);
+    get('mission').textContent = parts.join(' & ') + (!st.frostRequired && frostLeft > 0 ? ` (${frostLeft} ❄)` : '');
+    const scoreRatio = Math.min(1, score / st.goal);
+    const frostRatio = st.frostRequired && st.ice.length ? (st.ice.length - frostLeft) / st.ice.length : 1;
+    const crateRatio = st.crate.length ? crateProgress / st.crate.length : 1;
+    PK.progress((scoreRatio + frostRatio + crateRatio) / 3);
   }
 
   function reset(focus = false) {
+    const st = stages[level - 1];
     score = 0;
     moves = 0;
+    crateProgress = 0;
     selected = -1;
     seed = 713652 + level * 92317;
     locked = false;
     ice = Array(size * size).fill(0);
-    for (const idx of (iceLayouts[level] || [])) ice[idx] = 1;
-    makeBoard();
+    for (const idx of st.ice) ice[idx] = 1;
+    makeBoard(false);
     render();
     get('overlay').classList.add('hidden');
-    get('message').textContent = (iceLayouts[level] ? 'Match beside ❄ tiles to crack the frost!' : 'Match 4 for ⚡ Bolt, 5 or L-shape for 🌟 Sun Mango!');
+    get('message').textContent = st.crate.length
+      ? `Pack crate in order: next is ${fruitNames[st.crate[0]]} ${fruit[st.crate[0]]}!`
+      : (st.frostRequired ? 'Match beside ❄ tiles to clear all frost!' : 'Match 4 for ⚡ Bolt, 5 or L/T-shape for 🌟 Sun Mango!');
     if (focus) focusCell(0);
+  }
+
+  function showRecovery() {
+    locked = true;
+    get('dialog-title').textContent = 'No swaps remain';
+    get('dialog-copy').textContent = 'The remaining frosted layout has no legal swaps. Recover the board with no move penalty.';
+    const action = get('dialog-button');
+    action.textContent = 'Recover board';
+    action.onclick = () => {
+      if (PK.isPaused()) return;
+      locked = false;
+      makeBoard(false);
+      get('overlay').classList.add('hidden');
+      render();
+      focusCell(0);
+    };
+    get('overlay').classList.remove('hidden');
+    action.focus();
   }
 
   function finish(won, restore = false) {
     locked = true;
-    const final = won && level === goals.length;
+    const final = won && level === stages.length;
     if (won && !restore) {
-      best = Math.max(best, Math.min(level + 1, goals.length));
+      best = Math.max(best, Math.min(level + 1, stages.length));
       completed = completed || final;
       PK.save(saveKey, { best, completed });
       PK.burst();
@@ -300,12 +453,12 @@
     } else if (!won) {
       PK.fanfare(false);
     }
-    const leftMoves = Math.max(0, limits[level - 1] - moves);
+    const leftMoves = Math.max(0, stages[level - 1].limit - moves);
     const stars = won ? (leftMoves >= 3 ? '★★★' : leftMoves >= 1 ? '★★☆' : '★☆☆') : '';
     get('dialog-title').textContent = won ? (final ? 'Orchard complete!' : `Sweet harvest! ${stars}`) : 'One more try';
     get('dialog-copy').textContent = won
       ? (final ? 'You harvested all 10 fruit missions.' : 'You scored ' + score + ' points.')
-      : 'You ran out of moves before reaching the score target.';
+      : 'You ran out of moves before completing all stage goals.';
     const action = get('dialog-button');
     action.textContent = won ? (final ? 'Play again' : 'Next level') : 'Try again';
     action.onclick = () => {
@@ -335,8 +488,18 @@
     }
     const first = selected;
     const second = index;
+    if (!isLegalSwap(first, second)) {
+      selected = -1;
+      PK.tone(200, 0.07, 'square', 0.04);
+      PK.vibrate([12, 20, 12]);
+      get('message').textContent = 'That swap needs to match three or more fruits.';
+      render();
+      return;
+    }
 
-    // Sun Mango swap clears all fruits of the partner's color!
+    selected = -1;
+    moves++;
+    let res;
     if (special[first] === 2 || special[second] === 2) {
       const sunIdx = special[first] === 2 ? first : second;
       const otherIdx = sunIdx === first ? second : first;
@@ -345,37 +508,22 @@
       for (let i = 0; i < grid.length; i++) {
         if (grid[i] === targetColor) burst.add(i);
       }
-      selected = -1;
-      moves++;
-      settle(null, burst);
+      res = settle(null, burst);
       PK.shake();
       PK.vibrate([16, 25, 16]);
-      PK.pop(cells[otherIdx], `🌟 ${fruitNames[targetColor]}!`, '#b45309');
-      get('message').textContent = `Sun Mango cleared all ${fruitNames[targetColor]}!`;
-      render();
-      if (score >= goals[level - 1]) finish(true);
-      else if (moves >= limits[level - 1]) finish(false);
-      return;
+      PK.pop(cells[otherIdx], `🌟 +${res.delta}`, '#b45309');
+      get('message').textContent = `Sun Mango cleared all ${fruitNames[targetColor]}! (+${res.delta})`;
+    } else {
+      swap(first, second);
+      res = settle([first, second]);
+      get('message').textContent = res.text;
+      feedback(second, res);
     }
 
-    swap(first, second);
-    if (!findMatchGroups().hits.size) {
-      swap(first, second);
-      selected = -1;
-      PK.tone(200, 0.07, 'square', 0.04);
-      PK.vibrate([12, 20, 12]);
-      get('message').textContent = 'That swap needs to match three or more fruits.';
-      render();
-      return;
-    }
-    selected = -1;
-    moves++;
-    const msg = settle([first, second]);
-    get('message').textContent = msg;
-    feedback(second, msg);
     render();
-    if (score >= goals[level - 1]) finish(true);
-    else if (moves >= limits[level - 1]) finish(false);
+    if (isStageWon()) finish(true);
+    else if (moves >= stages[level - 1].limit) finish(false);
+    else if (res.deadlocked) showRecovery();
   }
 
   function focusCell(index) {
@@ -402,7 +550,6 @@
     board.append(cell);
   }
 
-  // Swipe-to-swap support for touch/mouse
   let dragStart = null;
   board.addEventListener('pointerdown', (e) => {
     if (locked || PK.isPaused()) return;
@@ -438,7 +585,7 @@
 
   (async () => {
     const save = await PK.load(saveKey);
-    if (Number.isInteger(save?.best)) best = Math.max(1, Math.min(save.best, goals.length));
+    if (Number.isInteger(save?.best)) best = Math.max(1, Math.min(save.best, stages.length));
     completed = save?.completed === true;
     level = best;
     reset();
