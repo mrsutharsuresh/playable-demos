@@ -1,0 +1,42 @@
+.sprite { position: absolute; pointer-events: none; }
+.courier { --accent: #216cbb; --accent2: #ffb25f; }
+.courier .play-area { background: linear-gradient(#b8e0ff, #f1fbff); }
+.courier .lane { height: clamp(190px, 45svh, 390px); }
+.courier .lane-column {
+  border: 1px dashed #5078a0;
+  padding: 0;
+  background: #fff7;
+}
+.courier .lane-column[aria-pressed="true"] { background: #fffc; }
+.courier button:focus-visible { outline: 3px solid #17365c; outline-offset: 2px; }
+.courier :disabled { cursor: default; }
+.courier .runner,
+.courier .obstacle,
+.courier .parcel {
+  width: min(42px, 80%);
+  height: auto;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.courier .runner {
+  bottom: auto;
+  top: 82%;
+  z-index: 1;
+  padding: 3px;
+  background: #216cbb;
+  box-shadow: 0 3px 0 #15538b;
+}
+.courier [hidden] { display: none; }
+.courier .play-area .dialog { padding: clamp(12px, 3vw, 24px); }
+@media (max-width: 350px) {
+  .courier .stat { min-width: 49px; padding: 5px; }
+  .courier .stats { gap: 4px; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .courier .play-area { grid-row: 1 / 5; }
+  .courier .message { grid-column: 1; align-self: center; }
+  .courier .lane { height: clamp(142px, 64svh, 310px); }
+  .courier .overlay { padding: 8px; }
+  .courier .dialog p { margin-bottom: 10px; }
+}
