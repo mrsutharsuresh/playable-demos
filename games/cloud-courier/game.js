@@ -37,6 +37,7 @@
   const parcelDisplay = document.getElementById('parcels');
   const mission = document.getElementById('mission');
   const course = document.getElementById('lane');
+  const routeStrip = document.getElementById('route-strip');
   const message = document.getElementById('message');
   const overlay = document.getElementById('overlay');
   const dialogTitle = document.getElementById('dialog-title');
@@ -51,6 +52,7 @@
   let route = 1;
   let unlockedRoute = 1;
   let campaignCompleted = false;
+  let starMap = {};
   let distance = 0;
   let parcels = 0;
   let bonusPoints = 0;
@@ -104,6 +106,8 @@
     }
     pilot.classList.toggle('shielded', shieldTime > 0);
     kit.progress(distance / target);
+    const fill = routeStrip?.querySelector('.route-fill');
+    if (fill) fill.style.width = `${Math.min(100, (distance / target) * 100).toFixed(1)}%`;
   }
 
   function setControls() {
@@ -238,11 +242,13 @@
       const final = route === routes.length;
       unlockedRoute = Math.max(unlockedRoute, final ? route : route + 1);
       campaignCompleted ||= final;
-      void kit.save(gameKey, { best: unlockedRoute, completed: campaignCompleted });
+      const starCount = parcels >= 8 ? 3 : parcels >= 4 ? 2 : 1;
+      const stars = '★'.repeat(starCount) + '☆'.repeat(3 - starCount);
+      starMap[String(route)] = Math.max(starMap[String(route)] || 0, starCount);
+      void kit.save(gameKey, { best: unlockedRoute, completed: campaignCompleted, stars: starMap });
       kit.burst();
       kit.fanfare(true);
       message.textContent = 'Checkpoint & contract complete!';
-      const stars = parcels >= 8 ? '★★★' : parcels >= 4 ? '★★☆' : '★☆☆';
       const description = `Delivered contract + ${parcels} ordinary ${parcels === 1 ? 'parcel' : 'parcels'} (peak streak ${peakStreak}).`;
       showDialog(
         final ? 'All 10 routes complete' : `Route complete ${stars}`,
@@ -393,6 +399,19 @@
     ];
     const skyIdx = route >= 8 ? 2 : route >= 5 ? 1 : 0;
     document.querySelector('.courier')?.style.setProperty('--sky', skies[skyIdx]);
+    if (routeStrip) {
+      const target = routes[route - 1];
+      const fill = kit.el('div', 'route-fill');
+      const nodes = [fill];
+      if (c) {
+        const p = kit.el('span', 'route-pin', '📦');
+        p.style.left = `${(c.pickupAt / target) * 100}%`;
+        const g = kit.el('span', 'route-pin', '🏁');
+        g.style.left = `${(c.gateAt / target) * 100}%`;
+        nodes.push(p, g);
+      }
+      routeStrip.replaceChildren(...nodes);
+    }
     setLane(1);
     createCourse();
     updateHud();
@@ -447,9 +466,11 @@
     const best = Number(save?.best);
     if (Number.isInteger(best)) unlockedRoute = Math.max(1, Math.min(routes.length, best));
     campaignCompleted = save?.completed === true;
+    starMap = save?.stars || {};
     route = unlockedRoute;
     setLane(1);
     updateHud();
+    kit.stagePicker(routes.length, () => route, () => unlockedRoute, () => starMap, (n) => { route = n; start(); });
     if (campaignCompleted) {
       showDialog('All 10 routes complete', 'Your campaign is saved. Fly the routes again to complete contracts and collect parcels.', 'Replay from route 1', () => {
         route = 1;

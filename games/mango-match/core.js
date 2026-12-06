@@ -96,19 +96,36 @@
     try { return JSON.parse(raw); } catch { return null; }
   }
 
+  function normalizeStars(rawStars) {
+    const out = {};
+    if (rawStars && typeof rawStars === 'object') {
+      for (let i = 1; i <= 10; i++) {
+        const v = Number(rawStars[String(i)]);
+        if (Number.isInteger(v) && v >= 1 && v <= 3) out[String(i)] = v;
+      }
+    }
+    return out;
+  }
+
   function normalize(progress) {
     const raw = progress?.best;
     const best = typeof raw === 'string' && /^\d{1,2}$/.test(raw) ? Number(raw) : raw;
     return {
       best: Number.isInteger(best) ? Math.min(10, Math.max(1, best)) : 1,
-      completed: progress?.completed === true
+      completed: progress?.completed === true,
+      stars: normalizeStars(progress?.stars)
     };
   }
 
   function mergeProgress(previous, next) {
+    const stars = { ...previous.stars };
+    for (const [k, v] of Object.entries(next.stars || {})) {
+      stars[k] = Math.max(stars[k] || 0, v);
+    }
     return {
       best: Math.max(previous.best, next.best),
-      completed: previous.completed || next.completed
+      completed: previous.completed || next.completed,
+      stars
     };
   }
 
@@ -238,8 +255,51 @@
     });
   }
 
+  function stagePicker(total, getCurrent, getBest, getStars, onSelect) {
+    const levelEl = document.getElementById('level');
+    const stat = levelEl?.closest('.stat');
+    const playArea = app.querySelector('.play-area');
+    if (!stat || !playArea) return;
+    stat.classList.add('stat-btn');
+    stat.setAttribute('role', 'button');
+    stat.setAttribute('tabindex', '0');
+    stat.setAttribute('aria-label', 'Select stage');
+    let picker = null;
+    const close = () => { picker?.remove(); picker = null; };
+    const open = () => {
+      if (paused || !interactive) return;
+      if (picker) { close(); return; }
+      const best = getBest();
+      const cur = getCurrent();
+      const stars = getStars() || {};
+      picker = el('div', 'overlay stage-overlay');
+      const card = el('div', 'dialog stage-dialog');
+      card.append(el('h2', '', 'Select stage'));
+      const grid = el('div', 'stage-grid');
+      for (let i = 1; i <= total; i++) {
+        const unlocked = i <= best;
+        const s = stars[String(i)] || 0;
+        const btn = button(
+          `${i}\n${unlocked ? ('★'.repeat(s) + '☆'.repeat(3 - s)) : '🔒'}`,
+          () => { close(); onSelect(i); },
+          'stage-tile' + (i === cur ? ' current' : '')
+        );
+        btn.disabled = !unlocked;
+        btn.setAttribute('aria-label', `Stage ${i}${unlocked ? `, ${s} stars` : ', locked'}`);
+        grid.append(btn);
+      }
+      card.append(grid, button('Close', close, 'secondary'));
+      picker.append(card);
+      playArea.append(picker);
+    };
+    stat.addEventListener('click', open);
+    stat.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+    });
+  }
+
   window.PlayableKit = {
-    el, button, load, save, ready, pop, shake, vibrate, progress, burst, fanfare,
+    el, button, load, save, ready, pop, shake, vibrate, progress, burst, fanfare, stagePicker,
     setLifecycle(pauseHandler, resumeHandler) {
       onPause = pauseHandler;
       onResume = resumeHandler;

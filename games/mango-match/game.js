@@ -27,6 +27,7 @@
   let level = 1;
   let best = 1;
   let completed = false;
+  let starMap = {};
   let score = 0;
   let moves = 0;
   let seed = 0;
@@ -444,17 +445,19 @@
   function finish(won, restore = false) {
     locked = true;
     const final = won && level === stages.length;
+    const leftMoves = Math.max(0, stages[level - 1].limit - moves);
+    const starCount = won ? (leftMoves >= 3 ? 3 : leftMoves >= 1 ? 2 : 1) : 0;
+    const stars = won ? ('★'.repeat(starCount) + '☆'.repeat(3 - starCount)) : '';
     if (won && !restore) {
       best = Math.max(best, Math.min(level + 1, stages.length));
       completed = completed || final;
-      PK.save(saveKey, { best, completed });
+      starMap[String(level)] = Math.max(starMap[String(level)] || 0, starCount);
+      PK.save(saveKey, { best, completed, stars: starMap });
       PK.burst();
       PK.fanfare(true);
     } else if (!won) {
       PK.fanfare(false);
     }
-    const leftMoves = Math.max(0, stages[level - 1].limit - moves);
-    const stars = won ? (leftMoves >= 3 ? '★★★' : leftMoves >= 1 ? '★★☆' : '★☆☆') : '';
     get('dialog-title').textContent = won ? (final ? 'Orchard complete!' : `Sweet harvest! ${stars}`) : 'One more try';
     get('dialog-copy').textContent = won
       ? (final ? 'You harvested all 10 fruit missions.' : 'You scored ' + score + ' points.')
@@ -587,9 +590,11 @@
     const save = await PK.load(saveKey);
     if (Number.isInteger(save?.best)) best = Math.max(1, Math.min(save.best, stages.length));
     completed = save?.completed === true;
+    starMap = save?.stars || {};
     level = best;
     reset();
     if (completed) finish(true, true);
+    PK.stagePicker(stages.length, () => level, () => best, () => starMap, (n) => { level = n; reset(true); });
     PK.ready();
   })();
 })();

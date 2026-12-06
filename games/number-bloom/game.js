@@ -40,11 +40,13 @@
   let level = 1;
   let best = 1;
   let completed = false;
+  let starMap = {};
   let grid = [];
   let beds = new Set();
   let wetBeds = new Set();
   let moves = 0;
   let locked = true;
+  let hintTimer = null;
   let dialogAction;
 
   board.style.gridTemplateColumns = 'repeat(5, minmax(0, 1fr))';
@@ -126,6 +128,17 @@
     kit.progress((tileRatio + bedRatio) / 2);
   }
 
+  function armHint() {
+    clearTimeout(hintTimer);
+    cells.forEach((c) => c.classList.remove('hint'));
+    if (locked || level > 2) return;
+    hintTimer = setTimeout(() => {
+      if (locked || kit.isPaused()) return;
+      const idx = grid.findIndex((v, i) => v > 0 && groupAt(i).length >= 2);
+      if (idx >= 0) cells[idx].classList.add('hint');
+    }, 4000);
+  }
+
   function startMission() {
     const mission = missions[level - 1];
     grid = mission.tiles.slice();
@@ -141,22 +154,27 @@
       ? 'Merge beside a 💧 bed to water it! Merge 4+ for 4x Super Bloom.'
       : (level === 2 ? 'Merge 4+ tiles at once for a 4x Super Bloom!' : 'Choose where the new tile will grow.');
     paint();
+    armHint();
   }
 
   function finish(win, reason) {
     locked = true;
+    clearTimeout(hintTimer);
+    cells.forEach((c) => c.classList.remove('hint'));
     const final = win && level === missions.length;
+    const leftMoves = Math.max(0, missions[level - 1].limit - moves);
+    const starCount = win ? (leftMoves >= 3 ? 3 : leftMoves >= 1 ? 2 : 1) : 0;
+    const stars = win ? ('★'.repeat(starCount) + '☆'.repeat(3 - starCount)) : '';
     if (win) {
       best = Math.max(best, Math.min(missions.length, level + 1));
       completed ||= final;
-      void kit.save(key, { best, completed });
+      starMap[String(level)] = Math.max(starMap[String(level)] || 0, starCount);
+      void kit.save(key, { best, completed, stars: starMap });
       kit.burst();
       kit.fanfare(true);
     } else {
       kit.fanfare(false);
     }
-    const leftMoves = Math.max(0, missions[level - 1].limit - moves);
-    const stars = win ? (leftMoves >= 3 ? '★★★' : leftMoves >= 1 ? '★★☆' : '★☆☆') : '';
     get('dialog-title').textContent = win ? (final ? 'Garden complete!' : `A new bloom! ${stars}`) : 'Try the garden again';
     get('dialog-copy').textContent = win
       ? (final ? 'You completed all 10 garden missions.' : 'You grew a ' + missions[level - 1].target + ' tile.')
@@ -187,6 +205,9 @@
       if (beds.has(n) && !wetBeds.has(n)) {
         wetBeds.add(n);
         wateredNow++;
+        cells[n].classList.remove('just-wet');
+        void cells[n].offsetWidth;
+        cells[n].classList.add('just-wet');
       }
     }
     const superBloom = group.length >= 4;
@@ -221,6 +242,7 @@
           ? `Merged into ${value} & cleared ${stonesCleared} stone${stonesCleared > 1 ? 's' : ''}!`
           : `${group.length} tiles merged into ${value}.`;
     paint();
+    armHint();
     const mission = missions[level - 1];
     if (goalsMet()) finish(true);
     else if (moves >= mission.limit) finish(false, 'You ran out of moves. Try a different order.');
@@ -233,14 +255,28 @@
   get('restart').addEventListener('click', () => {
     if (!locked && !kit.isPaused()) startMission();
   });
+  board.addEventListener('keydown', (e) => {
+    if (locked || kit.isPaused()) return;
+    const idx = cells.indexOf(document.activeElement);
+    if (idx < 0) return;
+    const r = Math.floor(idx / size), c = idx % size;
+    let next = -1;
+    if (e.key === 'ArrowLeft' && c > 0) next = idx - 1;
+    else if (e.key === 'ArrowRight' && c < size - 1) next = idx + 1;
+    else if (e.key === 'ArrowUp' && r > 0) next = idx - size;
+    else if (e.key === 'ArrowDown' && r < size - 1) next = idx + size;
+    if (next >= 0) { e.preventDefault(); cells[next].focus(); }
+  });
 
   (async () => {
     const save = await kit.load(key);
     const savedLevel = Number(save?.best);
     best = Number.isInteger(savedLevel) ? Math.min(missions.length, Math.max(1, savedLevel)) : 1;
     completed = save?.completed === true;
+    starMap = save?.stars || {};
     level = best;
     startMission();
+    kit.stagePicker(missions.length, () => level, () => best, () => starMap, (n) => { level = n; startMission(); });
     kit.ready();
   })();
 })();

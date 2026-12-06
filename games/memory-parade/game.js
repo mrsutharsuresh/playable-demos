@@ -35,6 +35,7 @@
   let level = 1;
   let best = 1;
   let completed = false;
+  let starMap = {};
   let round = 0;
   let sequence = [];
   let input = 0;
@@ -96,6 +97,7 @@
     if (tok >= 0 && designs[tok]) {
       kit.tone(designs[tok].freq, 0.14, 'triangle', 0.08);
     }
+    if (beatTrack) beatTrack.classList.toggle('pulse', beatIdx >= 0);
     paintLights();
     renderBeats();
   }
@@ -220,10 +222,12 @@
     if (win) {
       best = Math.max(best, Math.min(goals.length, level + 1));
       completed ||= final;
-      void kit.save(key, { best, completed });
+      const starCount = tries === 2 ? 3 : 2;
+      const stars = '★'.repeat(starCount) + '☆'.repeat(3 - starCount);
+      starMap[String(level)] = Math.max(starMap[String(level)] || 0, starCount);
+      void kit.save(key, { best, completed, stars: starMap });
       kit.burst();
       kit.fanfare(true);
-      const stars = tries === 2 ? '★★★' : '★★☆';
       showDialog(
         final ? 'Parade complete!' : `Pattern perfect! ${stars}`,
         final ? 'You mastered all 10 musical stages.' : 'You cleared ' + goals[level - 1] + ' rounds.',
@@ -345,10 +349,12 @@
     const savedLevel = Number(save?.best);
     best = Number.isInteger(savedLevel) ? Math.min(goals.length, Math.max(1, savedLevel)) : 1;
     completed = save?.completed === true;
+    starMap = save?.stars || {};
     level = best;
     phase = 'intro';
     buildPads();
     hud();
+    kit.stagePicker(goals.length, () => level, () => best, () => starMap, (n) => { level = n; startStage(); });
     showDialog(
       'Ready to remember?',
       'Watch the beats and silent Rests, then repeat them! Later stages add 6 pads and Reverse rounds.',

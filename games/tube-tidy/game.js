@@ -28,6 +28,7 @@
   let level = 1;
   let best = 1;
   let completed = false;
+  let starMap = {};
   let flasks = [];
   let revealed = []; // count of hidden bottom layers per flask
   let history = [];
@@ -206,17 +207,19 @@
   function finish(won, noMoves = false, restore = false) {
     locked = true;
     const final = won && level === puzzles.length;
+    const leftMoves = Math.max(0, puzzles[level - 1].limit - moves);
+    const starCount = won ? (leftMoves >= 3 ? 3 : leftMoves >= 1 ? 2 : 1) : 0;
+    const stars = won ? ('★'.repeat(starCount) + '☆'.repeat(3 - starCount)) : '';
     if (won && !restore) {
       best = Math.max(best, Math.min(level + 1, puzzles.length));
       completed = completed || final;
-      PK.save(saveKey, { best, completed });
+      starMap[String(level)] = Math.max(starMap[String(level)] || 0, starCount);
+      PK.save(saveKey, { best, completed, stars: starMap });
       PK.burst();
       PK.fanfare(true);
     } else if (!won) {
       PK.fanfare(false);
     }
-    const leftMoves = Math.max(0, puzzles[level - 1].limit - moves);
-    const stars = won ? (leftMoves >= 3 ? '★★★' : leftMoves >= 1 ? '★★☆' : '★☆☆') : '';
     get('dialog-title').textContent = won ? (final ? 'Color library complete!' : `So tidy! ${stars}`) : 'Try another pour';
     get('dialog-copy').textContent = won
       ? (final ? 'You sorted all 10 puzzles.' : 'All colors sorted in ' + moves + ' moves.')
@@ -278,14 +281,23 @@
   get('restart').addEventListener('click', () => {
     if (!locked && !PK.isPaused()) reset(true);
   });
+  rack.addEventListener('keydown', (e) => {
+    if (locked || PK.isPaused()) return;
+    const idx = [...rack.children].indexOf(document.activeElement);
+    if (idx < 0) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); rack.children[(idx + 1) % rack.children.length]?.focus(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); rack.children[(idx - 1 + rack.children.length) % rack.children.length]?.focus(); }
+  });
 
   (async () => {
     const save = await PK.load(saveKey);
     if (Number.isInteger(save?.best)) best = Math.max(1, Math.min(save.best, puzzles.length));
     completed = save?.completed === true;
+    starMap = save?.stars || {};
     level = best;
     reset();
     if (completed) finish(true, false, true);
+    PK.stagePicker(puzzles.length, () => level, () => best, () => starMap, (n) => { level = n; reset(true); });
     PK.ready();
   })();
 })();
