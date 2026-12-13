@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#11182b">
+  <title>Playable Arcade</title>
+  <style>
+    :root{color-scheme:dark;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#11182b;color:#fff;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-tap-highlight-color:transparent}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100svh;background:radial-gradient(ellipse at 12% -8%,#51479a77,transparent 36rem),radial-gradient(ellipse at 95% 39%,#23497044,transparent 34rem),#11182b}
+    button,input{font:inherit}
+    .shell{width:min(100%,1040px);margin:auto;padding:max(22px,env(safe-area-inset-top)) clamp(18px,5vw,42px) max(30px,env(safe-area-inset-bottom))}
+    .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .brand{display:flex;align-items:center;gap:11px;text-decoration:none;color:#fff}
+    .brand img{width:48px;height:48px;filter:drop-shadow(0 8px 16px #6959e866)}
+    .brand-copy{display:grid;gap:1px}.brand-name{font-size:16px;line-height:1;font-weight:900;letter-spacing:-.04em}.brand-sub{font-size:10px;color:#adb7d2;font-weight:700;letter-spacing:.12em;text-transform:uppercase;margin-top:4px}
+    .device-pill{display:flex;align-items:center;gap:7px;border:1px solid #ffffff1c;border-radius:999px;background:#ffffff0a;padding:9px 12px;color:#d6dcf0;font-size:11px;font-weight:750;white-space:nowrap}.device-pill i{width:7px;height:7px;border-radius:50%;background:#a8dc67;box-shadow:0 0 12px #a8dc67}
+    .hero{position:relative;display:grid;grid-template-columns:1fr;gap:22px;overflow:hidden;margin:28px 0 24px;border:1px solid #ffffff20;border-radius:28px;padding:26px;background:linear-gradient(130deg,#51499a 0%,#282e64 57%,#1d3050 100%);box-shadow:0 22px 54px #070b1d70}
+    .hero::after{content:"";position:absolute;width:230px;height:230px;right:-84px;top:-88px;border-radius:50%;background:#ffffff0c;box-shadow:0 0 0 34px #ffffff08,0 0 0 68px #ffffff05;pointer-events:none}
+    .eyebrow{color:#dbd5ff;font-size:10px;font-weight:900;letter-spacing:.16em;text-transform:uppercase}
+    h1{position:relative;z-index:1;max-width:620px;margin:10px 0 10px;font-size:clamp(36px,9vw,61px);line-height:.98;letter-spacing:-.065em}
+    .hero p{position:relative;z-index:1;max-width:500px;margin:0;color:#e1e4f6;font-size:14px;line-height:1.55}
+    .hero-buttons{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+    .primary{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:46px;border:0;border-radius:14px;padding:0 17px;background:#ffd764;color:#30254e;text-decoration:none;font-size:13px;font-weight:900;box-shadow:0 8px 20px #0f123644;cursor:pointer}
+    .secondary{display:inline-flex;align-items:center;justify-content:center;min-height:46px;border:1px solid #ffffff35;border-radius:14px;padding:0 15px;background:#ffffff12;color:#fff;text-decoration:none;font-size:12px;font-weight:800;cursor:pointer}
+    .hero-art{display:none;align-self:center;justify-self:center;width:min(100%,250px);filter:drop-shadow(0 22px 30px #12142f77);transform:rotate(5deg)}
+    .resume{display:none;align-items:center;gap:14px;margin:0 0 24px;padding:12px;border:1px solid #ffffff20;border-radius:20px;background:#ffffff0a;color:#fff;text-decoration:none}
+    .resume.show{display:flex}.resume img{width:70px;height:70px;border-radius:14px;object-fit:cover}.resume-copy{min-width:0;flex:1}.resume-kicker{color:#b8b2ff;font-size:9px;font-weight:900;letter-spacing:.14em;text-transform:uppercase}.resume-title{margin:4px 0;font-size:16px;font-weight:850}.resume-detail{color:#b9c4dd;font-size:11px}.resume-arrow{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:#6959e8;font-size:20px;font-weight:800}
+    .section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:5px 0 13px}.section-title{margin:0;font-size:22px;letter-spacing:-.04em}.section-caption{color:#aeb8d0;font-size:11px;font-weight:750;white-space:nowrap}
+    .tools{display:grid;gap:12px;margin-bottom:15px}.search-wrap{position:relative}.search-wrap svg{position:absolute;left:14px;top:50%;width:17px;height:17px;transform:translateY(-50%);stroke:#9ca8c5;pointer-events:none}.search{width:100%;height:46px;border:1px solid #ffffff1e;border-radius:14px;outline:none;background:#ffffff0b;padding:0 14px 0 42px;color:white;font-size:13px}.search::placeholder{color:#9ca8c5}.search:focus{border-color:#a69bff;box-shadow:0 0 0 3px #8879ff29}
+    .filters{display:flex;gap:8px;overflow:auto;padding:1px 1px 5px;scrollbar-width:none}.filters::-webkit-scrollbar{display:none}.filter{flex:0 0 auto;min-height:34px;border:1px solid #ffffff20;border-radius:999px;background:#ffffff08;padding:0 13px;color:#cad2e7;font-size:11px;font-weight:800;cursor:pointer}.filter.active{border-color:#b4aaff;background:#7669e9;color:white}
+    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.card{min-width:0;overflow:hidden;border:1px solid #ffffff19;border-radius:20px;background:#fffdf7;color:#172037;text-decoration:none;box-shadow:0 14px 26px #05081539;transition:transform .15s,border-color .15s}.card:active{transform:scale(.98)}.card:focus-visible,.primary:focus-visible,.secondary:focus-visible,.filter:focus-visible{outline:3px solid #d2ceff;outline-offset:3px}.card[hidden]{display:none}.cover-wrap{position:relative;overflow:hidden;background:#262b51}.cover{display:block;width:100%;aspect-ratio:1;object-fit:cover;transition:transform .2s}.card:hover .cover{transform:scale(1.035)}.genre{position:absolute;top:9px;left:9px;border:1px solid #fff9;border-radius:999px;background:#11182bd9;padding:5px 8px;color:#fff;font-size:8px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;backdrop-filter:blur(8px)}.card-copy{padding:11px 12px 13px}.title-row{display:flex;align-items:center;gap:6px}.card h3{flex:1;overflow:hidden;margin:0;font-size:clamp(13px,3.7vw,17px);line-height:1.15;letter-spacing:-.035em;text-overflow:ellipsis;white-space:nowrap}.card-desc{min-height:29px;margin:5px 0 9px;color:#65718b;font-size:10px;line-height:1.4}.card-foot{display:flex;align-items:center;justify-content:space-between;gap:5px;border-top:1px solid #e9e9ef;padding-top:8px}.progress{overflow:hidden;color:#737e98;font-size:9px;font-weight:750;text-overflow:ellipsis;white-space:nowrap}.play-label{display:inline-flex;align-items:center;gap:4px;color:#5849ce;font-size:10px;font-weight:900;white-space:nowrap}.play-label i{font-size:14px;font-style:normal}.empty{display:none;grid-column:1/-1;padding:28px 14px;border:1px dashed #ffffff32;border-radius:18px;text-align:center;color:#c4cce0;font-size:13px}.empty.show{display:block}.footer{margin:20px 2px 0;color:#9ca8c5;font-size:10px;line-height:1.5;text-align:center}
+    @media(min-width:620px){.shell{padding-top:28px}.hero{grid-template-columns:1.2fr .8fr;align-items:center;min-height:286px;padding:34px 40px}.hero-art{display:block}.tools{grid-template-columns:1fr auto;align-items:center}.filters{justify-content:flex-end}.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}.cover{aspect-ratio:1.12}.card-copy{padding:13px 14px 15px}}
+    @media(min-width:900px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}.cover{aspect-ratio:.94}.hero{margin-top:38px}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <nav class="topbar" aria-label="Main navigation">
+      <a class="brand" href="./index.html" aria-label="Playable Arcade home"><img src="./brand.svg" alt=""><span class="brand-copy"><span class="brand-name">Playable Arcade</span><span class="brand-sub">A pocket full of play</span></span></a>
+      <span class="device-pill"><i aria-hidden="true"></i> Ready to play offline</span>
+    </nav>
+    <header class="hero">
+      <div>
+        <div class="eyebrow">Five little worlds. Pick your mood.</div>
+        <h1>Good games.<br>Short breaks.</h1>
+        <p>Match, sort, fly, grow, or remember. Each game starts in a tap, saves your progress on this device, and is ready wherever you are.</p>
+        <div class="hero-buttons"><a class="primary" href="#game-shelf">Explore games <span aria-hidden="true">↓</span></a><button class="secondary" id="random-game" type="button">Surprise me ✦</button></div>
+      </div>
+      <img class="hero-art" src="./games/mango-match/cover.svg" alt="Bright fruit from Mango Match">
+    </header>
+    <a class="resume" id="resume" href="#" aria-label="Continue your last game"><img id="resume-image" src="" alt=""><span class="resume-copy"><span class="resume-kicker">Pick up where you left off</span><span class="resume-title" id="resume-title"></span><span class="resume-detail" id="resume-detail"></span></span><span class="resume-arrow" aria-hidden="true">›</span></a>
+    <section id="game-shelf" aria-labelledby="games-title">
+      <div class="section-head"><h2 class="section-title" id="games-title">Choose your game</h2><span class="section-caption">5 games · progress saved</span></div>
+      <div class="tools">
+        <label class="search-wrap"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input class="search" id="search" type="search" placeholder="Find a game" aria-label="Find a game"></label>
+        <div class="filters" role="group" aria-label="Filter by game type"><button class="filter active" data-filter="all" aria-pressed="true">All games</button><button class="filter" data-filter="puzzle" aria-pressed="false">Puzzle</button><button class="filter" data-filter="sort" aria-pressed="false">Sort</button><button class="filter" data-filter="arcade" aria-pressed="false">Arcade</button><button class="filter" data-filter="merge" aria-pressed="false">Merge</button><button class="filter" data-filter="memory" aria-pressed="false">Memory</button></div>
+      </div>
+      <div class="grid" id="game-grid">
+        <a class="card" data-game="mango-match" data-genre="puzzle" data-title="Mango Match" data-description="Make bright fruit matches" href="./games/mango-match/index.html"><span class="cover-wrap"><img class="cover" src="./games/mango-match/cover.svg" alt="Mango Match fruit puzzle"><span class="genre">Puzzle</span></span><span class="card-copy"><span class="title-row"><h3>Mango Match</h3></span><span class="card-desc">Make bright fruit matches.</span><span class="card-foot"><span class="progress" data-progress="mango-match">Fresh start</span><span class="play-label">Play <i aria-hidden="true">›</i></span></span></span></a>
+        <a class="card" data-game="tube-tidy" data-genre="sort" data-title="Tube Tidy" data-description="Settle colors into place" href="./games/tube-tidy/index.html"><span class="cover-wrap"><img class="cover" src="./games/tube-tidy/cover.svg" alt="Tube Tidy colorful flasks"><span class="genre">Sort</span></span><span class="card-copy"><span class="title-row"><h3>Tube Tidy</h3></span><span class="card-desc">Settle colors into place.</span><span class="card-foot"><span class="progress" data-progress="tube-tidy">Fresh start</span><span class="play-label">Play <i aria-hidden="true">›</i></span></span></span></a>
+        <a class="card" data-game="cloud-courier" data-genre="arcade" data-title="Cloud Courier" data-description="Carry parcels through the sky" href="./games/cloud-courier/index.html"><span class="cover-wrap"><img class="cover" src="./games/cloud-courier/cover.svg" alt="Cloud Courier airplane in the sky"><span class="genre">Arcade</span></span><span class="card-copy"><span class="title-row"><h3>Cloud Courier</h3></span><span class="card-desc">Carry parcels through the sky.</span><span class="card-foot"><span class="progress" data-progress="cloud-courier">Fresh start</span><span class="play-label">Play <i aria-hidden="true">›</i></span></span></span></a>
+        <a class="card" data-game="number-bloom" data-genre="merge" data-title="Number Bloom" data-description="Grow bigger numbers" href="./games/number-bloom/index.html"><span class="cover-wrap"><img class="cover" src="./games/number-bloom/cover.svg" alt="Number Bloom growing number tiles"><span class="genre">Merge</span></span><span class="card-copy"><span class="title-row"><h3>Number Bloom</h3></span><span class="card-desc">Grow a garden of bigger numbers.</span><span class="card-foot"><span class="progress" data-progress="number-bloom">Fresh start</span><span class="play-label">Play <i aria-hidden="true">›</i></span></span></span></a>
+        <a class="card" data-game="memory-parade" data-genre="memory" data-title="Memory Parade" data-description="Watch and repeat the pattern" href="./games/memory-parade/index.html"><span class="cover-wrap"><img class="cover" src="./games/memory-parade/cover.svg" alt="Memory Parade glowing color pads"><span class="genre">Memory</span></span><span class="card-copy"><span class="title-row"><h3>Memory Parade</h3></span><span class="card-desc">Watch and repeat the pattern.</span><span class="card-foot"><span class="progress" data-progress="memory-parade">Fresh start</span><span class="play-label">Play <i aria-hidden="true">›</i></span></span></span></a>
+        <div class="empty" id="empty-state">No games found. Try a different search or filter.</div>
+      </div>
+    </section>
+    <p class="footer">Your progress stays on this device. All five games work offline.</p>
+  </main>
+  <script>
+    (() => {
+      const cards = [...document.querySelectorAll('.card')];
+      const search = document.getElementById('search');
+      const filters = [...document.querySelectorAll('.filter')];
+      const empty = document.getElementById('empty-state');
+      const gameById = new Map(cards.map(card => [card.dataset.game, card]));
+      const readSave = id => {
+        try { return JSON.parse(localStorage.getItem(`pk:${id}`) || 'null'); }
+        catch { return null; }
+      };
+      const progressText = save => {
+        if (!save || !Number.isInteger(save.best)) return 'Fresh start';
+        return save.completed ? 'All levels complete' : `Level ${save.best} unlocked`;
+      };
+      for (const card of cards) {
+        card.querySelector('[data-progress]').textContent = progressText(readSave(card.dataset.game));
+        card.addEventListener('click', () => {
+          try { localStorage.setItem('pa:last-game', card.dataset.game); } catch {}
+        });
+      }
+      const lastId = (() => { try { return localStorage.getItem('pa:last-game'); } catch { return null; } })();
+      const lastCard = gameById.get(lastId);
+      if (lastCard) {
+        const resume = document.getElementById('resume');
+        resume.href = lastCard.href;
+        document.getElementById('resume-image').src = lastCard.querySelector('.cover').src;
+        document.getElementById('resume-image').alt = lastCard.querySelector('.cover').alt;
+        document.getElementById('resume-title').textContent = lastCard.dataset.title;
+        document.getElementById('resume-detail').textContent = progressText(readSave(lastId));
+        resume.classList.add('show');
+      }
+      let activeFilter = 'all';
+      const updateShelf = () => {
+        const query = search.value.trim().toLowerCase();
+        let shown = 0;
+        for (const card of cards) {
+          const matchesFilter = activeFilter === 'all' || card.dataset.genre === activeFilter;
+          const matchesText = `${card.dataset.title} ${card.dataset.description}`.toLowerCase().includes(query);
+          const visible = matchesFilter && matchesText;
+          card.hidden = !visible;
+          shown += Number(visible);
+        }
+        empty.classList.toggle('show', shown === 0);
+      };
+      search.addEventListener('input', updateShelf);
+      for (const filter of filters) filter.addEventListener('click', () => {
+        activeFilter = filter.dataset.filter;
+        for (const item of filters) {
+          const selected = item === filter;
+          item.classList.toggle('active', selected);
+          item.setAttribute('aria-pressed', String(selected));
+        }
+        updateShelf();
+      });
+      document.getElementById('random-game').addEventListener('click', () => {
+        const available = cards.filter(card => !card.hidden);
+        if (!available.length) return;
+        location.href = available[Math.floor(Math.random() * available.length)].href;
+      });
+    })();
+  </script>
+</body>
+</html>
